@@ -5,10 +5,11 @@ enum SyncLimits {
     /// Mirrors the Android companion app's limits. Batches are capped oldest-first so
     /// later syncs catch up without skipping records. Total calories reads active and resting
     /// energy together, a sample a minute each from an Apple Watch, so it gets the dense
-    /// types' cap, as on Android.
+    /// types' cap, as on Android. The rings send a record per day; their cap is how many of
+    /// the samples that fill them, active energy among them, one sync reads to know which days.
     static func maxRecordsPerSync(for type: HealthDataType) -> Int {
         switch type {
-        case .heartRate, .steps, .totalCalories:
+        case .heartRate, .steps, .totalCalories, .activityRings:
             return 1000
         case .heartRateVariability, .respiratoryRate:
             return 500
@@ -193,7 +194,8 @@ enum IncrementalRead {
     }
 
     /// The records of the time read and the uuid read together, each record once. A record is
-    /// known by its uuid; a period, which has none, by its start and end.
+    /// known by its uuid; a period, which has none, by its start and end, and a day of rings by
+    /// its date.
     static func merge(_ first: [(String, Any)]?, _ second: [(String, Any)]?) -> [(String, Any)]? {
         guard let second else { return first }
         guard let first else { return second }
@@ -212,7 +214,7 @@ enum IncrementalRead {
 
     private static func identity(of record: [String: Any]) -> String {
         if let uuid = record["uuid"] as? String { return uuid }
-        return ["start_time", "end_time", "time"].map { record[$0] as? String ?? "" }.joined(separator: "|")
+        return ["start_time", "end_time", "time", "date"].map { record[$0] as? String ?? "" }.joined(separator: "|")
     }
 
     /// Whether the records read for a type hold its newest sample, so MQTT can publish them as

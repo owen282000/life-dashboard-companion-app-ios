@@ -157,7 +157,8 @@ final class DeletionTrackingTests: XCTestCase {
         XCTAssertEqual(Set(keys).count, keys.count)
         XCTAssertFalse(keys.contains("menstruation_period"))
         XCTAssertEqual(HealthDataType.menstruation.deletionPayloadKey, "menstruation_flow")
-        for type in HealthDataType.allCases {
+        // A day of rings has no uuid a deletion could name.
+        for type in HealthDataType.allCases where !type.isDaySummary {
             XCTAssertFalse(type.deletionSampleTypes.isEmpty, "\(type) reads no deletions")
         }
     }

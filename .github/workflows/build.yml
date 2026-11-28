@@ -111,6 +111,7 @@ jobs:
             -only-testing:LifeDashboardCompanionTests/MqttSupportTests \
             -only-testing:LifeDashboardCompanionTests/SettingsBackupTests \
             -only-testing:LifeDashboardCompanionTests/DailyTotalsTests \
+            -only-testing:LifeDashboardCompanionTests/ActivityRingsTests \
             -only-testing:LifeDashboardCompanionTests/HealthRecordMappingTests \
             -only-testing:LifeDashboardCompanionTests/LocalizationTests \
             CODE_SIGNING_ALLOWED=NO \

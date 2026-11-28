@@ -53,8 +53,8 @@ key:Localizable | Stopped after %lld of %lld windows: HealthKit did not return %
 key:Localizable | Delivered to %lld of %lld destinations, see Logs. | no-plural | shown only when some but not all webhooks took a sync, so the total is at least 2
 key:Localizable | %lld of %lld | no-plural | a position in a list, the noun is on the row
 key:Localizable | %lld of %lld selected. | no-plural | the participle does not change with the count
-key:Localizable | %lld of %lld types | no-plural | never below the total of 28 types
-key:Localizable | %lld of %lld types. | no-plural | never below the total of 28 types
+key:Localizable | %lld of %lld types | no-plural | never below the total of 37 types
+key:Localizable | %lld of %lld types. | no-plural | never below the total of 37 types
 key:Localizable | %lld pending | no-plural | a status next to the outbox, the word does not change with the count
 key:Localizable | Backfilling %lld of %lld. | no-plural | a position in a backfill, not an amount
 key:Localizable | %lld failed, %lld delivered. | no-plural | two counts in one status line, the participles do not change with the count

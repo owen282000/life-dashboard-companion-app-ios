@@ -30,6 +30,15 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable {
     case ovulationTest = "OVULATION_TEST"
     case cervicalMucus = "CERVICAL_MUCUS"
     case sexualActivity = "SEXUAL_ACTIVITY"
+    case activityRings = "ACTIVITY_RINGS"
+    case floorsClimbed = "FLOORS_CLIMBED"
+    case timeInDaylight = "TIME_IN_DAYLIGHT"
+    case walkingSpeed = "WALKING_SPEED"
+    case walkingStepLength = "WALKING_STEP_LENGTH"
+    case walkingAsymmetry = "WALKING_ASYMMETRY"
+    case walkingDoubleSupport = "WALKING_DOUBLE_SUPPORT"
+    case walkingSteadiness = "WALKING_STEADINESS"
+    case sleepingWristTemperature = "SLEEPING_WRIST_TEMPERATURE"
 
     var id: String { rawValue }
 
@@ -64,6 +73,15 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable {
         case .ovulationTest: return "Ovulation Test"
         case .cervicalMucus: return "Cervical Mucus"
         case .sexualActivity: return "Sexual Activity"
+        case .activityRings: return "Activity Rings"
+        case .floorsClimbed: return "Flights Climbed"
+        case .timeInDaylight: return "Time in Daylight"
+        case .walkingSpeed: return "Walking Speed"
+        case .walkingStepLength: return "Walking Step Length"
+        case .walkingAsymmetry: return "Walking Asymmetry"
+        case .walkingDoubleSupport: return "Double Support Time"
+        case .walkingSteadiness: return "Walking Steadiness"
+        case .sleepingWristTemperature: return "Wrist Temperature During Sleep"
         }
     }
 
@@ -97,6 +115,15 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable {
         case .ovulationTest: return "testtube.2"
         case .cervicalMucus: return "humidity.fill"
         case .sexualActivity: return "person.2.fill"
+        case .activityRings: return "target"
+        case .floorsClimbed: return "figure.stairs"
+        case .timeInDaylight: return "sun.max.fill"
+        case .walkingSpeed: return "speedometer"
+        case .walkingStepLength: return "ruler"
+        case .walkingAsymmetry: return "arrow.left.arrow.right"
+        case .walkingDoubleSupport: return "shoeprints.fill"
+        case .walkingSteadiness: return "figure.walk.motion"
+        case .sleepingWristTemperature: return "applewatch"
         }
     }
 
@@ -160,8 +187,36 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable {
             return [HKCategoryType(.cervicalMucusQuality)]
         case .sexualActivity:
             return [HKCategoryType(.sexualActivity)]
+        case .activityRings:
+            return HealthDataType.ringSampleTypes
+        case .floorsClimbed:
+            return [HKQuantityType(.flightsClimbed)]
+        case .timeInDaylight:
+            return [HKQuantityType(.timeInDaylight)]
+        case .walkingSpeed:
+            return [HKQuantityType(.walkingSpeed)]
+        case .walkingStepLength:
+            return [HKQuantityType(.walkingStepLength)]
+        case .walkingAsymmetry:
+            return [HKQuantityType(.walkingAsymmetryPercentage)]
+        case .walkingDoubleSupport:
+            return [HKQuantityType(.walkingDoubleSupportPercentage)]
+        case .walkingSteadiness:
+            return [HKQuantityType(.appleWalkingSteadiness)]
+        case .sleepingWristTemperature:
+            return [HKQuantityType(.appleSleepingWristTemperature)]
         }
     }
+
+    /// What fills the rings. HealthKit keeps a day's rings as an activity summary, which is no
+    /// sample: nothing observes it, anchors it or wakes the app for it. The samples the rings
+    /// are counted from do all that, so a new one of these sends the rings of its day again.
+    static let ringSampleTypes: [HKSampleType] = [
+        HKQuantityType(.activeEnergyBurned), HKQuantityType(.appleExerciseTime), HKCategoryType(.appleStandHour)
+    ]
+
+    /// A type whose records are days, not samples: one per local day, known by its `date`.
+    var isDaySummary: Bool { self == .activityRings }
 
     /// Every distance HealthKit keeps, one type per kind of activity, so `distance` covers
     /// what Health Connect's distance does. None of them overlaps another.
@@ -207,15 +262,27 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable {
         case .ovulationTest: return "ovulation_test"
         case .cervicalMucus: return "cervical_mucus"
         case .sexualActivity: return "sexual_activity"
+        case .activityRings: return "activity_rings"
+        case .floorsClimbed: return "floors_climbed"
+        case .timeInDaylight: return "time_in_daylight"
+        case .walkingSpeed: return "walking_speed"
+        case .walkingStepLength: return "walking_step_length"
+        case .walkingAsymmetry: return "walking_asymmetry"
+        case .walkingDoubleSupport: return "walking_double_support"
+        case .walkingSteadiness: return "walking_steadiness"
+        case .sleepingWristTemperature: return "sleeping_wrist_temperature"
         }
     }
 
-    /// What the type asks Health access for: its sample types, and for nutrition also the
-    /// nutrients that are only read from inside a food.
+    /// What the type asks Health access for: its sample types, for nutrition also the
+    /// nutrients that are only read from inside a food, and for the rings the activity summary.
     var hkReadTypes: Set<HKObjectType> {
         var types = Set(hkSampleTypes.map { $0 as HKObjectType })
         if self == .nutrition {
             types.formUnion(HealthRecordMapping.foodOnlyNutrients.map { HKQuantityType($0.identifier) })
+        }
+        if self == .activityRings {
+            types.insert(HKObjectType.activitySummaryType())
         }
         return types
     }
@@ -223,16 +290,21 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable {
     /// The sample types whose deletions `deleted_records` names for this type: those whose own
     /// uuid can reach the payload. A diastolic value never does, because naming the reading it
     /// belongs to would delete one that still exists. A nutrient deleted from a food whose uuid
-    /// comes from another nutrient is named under a uuid no record carries.
+    /// comes from another nutrient is named under a uuid no record carries. A day of rings has
+    /// no uuid: a sample deleted from it changes the day, which is sent again.
     var deletionSampleTypes: [HKSampleType] {
         switch self {
         case .bloodPressure:
             return [HKQuantityType(.bloodPressureSystolic)]
+        case .activityRings:
+            return []
         case .steps, .sleep, .heartRate, .distance, .activeCalories, .totalCalories, .weight,
              .height, .bloodGlucose, .oxygenSaturation, .bodyTemperature, .respiratoryRate,
              .restingHeartRate, .exercise, .hydration, .nutrition, .mindfulness, .bodyFat, .leanBodyMass,
              .heartRateVariability, .vo2Max, .menstruation, .basalBodyTemperature,
-             .intermenstrualBleeding, .ovulationTest, .cervicalMucus, .sexualActivity:
+             .intermenstrualBleeding, .ovulationTest, .cervicalMucus, .sexualActivity,
+             .floorsClimbed, .timeInDaylight, .walkingSpeed, .walkingStepLength, .walkingAsymmetry,
+             .walkingDoubleSupport, .walkingSteadiness, .sleepingWristTemperature:
             return hkSampleTypes
         }
     }
@@ -269,6 +341,15 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable {
         case .ovulationTest: return "ovulation_test"
         case .cervicalMucus: return "cervical_mucus"
         case .sexualActivity: return "sexual_activity"
+        case .activityRings: return "activity_rings"
+        case .floorsClimbed: return "floors_climbed"
+        case .timeInDaylight: return "time_in_daylight"
+        case .walkingSpeed: return "walking_speed"
+        case .walkingStepLength: return "walking_step_length"
+        case .walkingAsymmetry: return "walking_asymmetry"
+        case .walkingDoubleSupport: return "walking_double_support"
+        case .walkingSteadiness: return "walking_steadiness"
+        case .sleepingWristTemperature: return "sleeping_wrist_temperature"
         }
     }
 }
@@ -457,6 +538,65 @@ enum HealthRecordMapping {
             "protection_used": protectionUsed(sample.metadata),
             "time": sample.startDate.iso8601String
         ]
+    }
+
+    // MARK: Activity, mobility and wrist temperature
+
+    /// Flights of stairs as a whole number, under the key and field the Android app sends
+    /// Health Connect's floors with.
+    static func floorsClimbedFields(_ sample: HKQuantitySample) -> [String: Any] {
+        interval(["floors": Int(sample.quantity.doubleValue(for: .count()).rounded())], sample)
+    }
+
+    static func timeInDaylightFields(_ sample: HKQuantitySample) -> [String: Any] {
+        interval(["minutes": sample.quantity.doubleValue(for: .minute())], sample)
+    }
+
+    static func walkingSpeedFields(_ sample: HKQuantitySample) -> [String: Any] {
+        interval(["meters_per_second": sample.quantity.doubleValue(for: HKUnit.meter().unitDivided(by: .second()))], sample)
+    }
+
+    static func walkingStepLengthFields(_ sample: HKQuantitySample) -> [String: Any] {
+        interval(["meters": sample.quantity.doubleValue(for: .meter())], sample)
+    }
+
+    /// Walking asymmetry and double support time: a share of the walk, as 0 to 100 like every
+    /// other `percentage` in the payload.
+    static func walkingShareFields(_ sample: HKQuantitySample) -> [String: Any] {
+        interval(["percentage": sample.quantity.doubleValue(for: .percent()) * 100], sample)
+    }
+
+    /// Walking steadiness as Health scores it, 0 to 100, with the level Health names it by.
+    static func walkingSteadinessFields(_ sample: HKQuantitySample) -> [String: Any] {
+        let percentage = sample.quantity.doubleValue(for: .percent()) * 100
+        var fields: [String: Any] = ["percentage": percentage]
+        if let level = walkingSteadinessLevel(sample.quantity) { fields["classification"] = level }
+        return interval(fields, sample)
+    }
+
+    /// `ok`, `low` or `very_low`, by HealthKit's own bounds; nil for a score it cannot place.
+    static func walkingSteadinessLevel(_ quantity: HKQuantity) -> String? {
+        guard let level = try? HKAppleWalkingSteadinessClassification(for: quantity) else { return nil }
+        switch level {
+        case .ok: return "ok"
+        case .low: return "low"
+        case .veryLow: return "very_low"
+        @unknown default: return nil
+        }
+    }
+
+    /// The wrist temperature an Apple Watch measured over a night's sleep, as Health stores
+    /// it: the temperature itself, not its change against the wearer's baseline.
+    static func sleepingWristTemperatureFields(_ sample: HKQuantitySample) -> [String: Any] {
+        interval(["celsius": sample.quantity.doubleValue(for: .degreeCelsius())], sample)
+    }
+
+    /// `fields` with the stretch of time the sample covers.
+    private static func interval(_ fields: [String: Any], _ sample: HKSample) -> [String: Any] {
+        var fields = fields
+        fields["start_time"] = sample.startDate.iso8601String
+        fields["end_time"] = sample.endDate.iso8601String
+        return fields
     }
 
     /// Adds the sample's HealthKit uuid and the name of the app that wrote it.
@@ -720,7 +860,12 @@ enum PayloadJSON {
         "diastolic": 1,
         "rate": 1,
         "heart_rate_variability_millis": 1,
-        "vo2_ml_per_min_per_kg": 1
+        "vo2_ml_per_min_per_kg": 1,
+        "minutes": 1,
+        "time_in_daylight_minutes": 1,
+        "meters_per_second": 3,
+        "move_kcal": 2,
+        "move_goal_kcal": 2
     ]
 
     /// Nutrient amounts in grams, milligrams and micrograms.

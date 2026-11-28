@@ -225,6 +225,8 @@ final class HealthKitManager: ObservableObject, @unchecked Sendable {
         let end = Date()
         let start = Calendar.current.date(byAdding: .day, value: -HealthKitManager.lookbackDays, to: end)!
         let tails = await HealthKitManager.gather(types) { dataType -> NewestRead? in
+            // A week of rings is a handful of days: the full read holds today's.
+            if dataType.isDaySummary { return .whole }
             let limit = SyncLimits.maxRecordsPerSync(for: dataType)
             let range = HKQuery.predicateForSamples(withStart: start, end: end, options: .strictStartDate)
             let starts = try await HealthKitManager.eachAnswered(dataType.hkSampleTypes) { sampleType in
@@ -406,6 +408,7 @@ final class HealthKitManager: ObservableObject, @unchecked Sendable {
         var newAnchors: [(HKSampleType, HKQueryAnchor)] = []
         var anchored: [(HKSampleType, HKQueryAnchor)] = []
         var answered = false
+        var removedSome = false
         var refusal: Error?
 
         for sampleType in sampleTypes {
@@ -443,6 +446,7 @@ final class HealthKitManager: ObservableObject, @unchecked Sendable {
                 added += page.added
                 addedIds[sampleType.identifier, default: []].formUnion(page.added.map(\.uuid))
                 morePending = morePending || page.count >= budget
+                removedSome = removedSome || page.count > page.added.count
                 budget -= page.count
                 answered = true
             } catch let error where HealthKitManager.isUnanswered(error) {
@@ -488,6 +492,12 @@ final class HealthKitManager: ObservableObject, @unchecked Sendable {
             })
             result = IncrementalRead.merge(result, try await readAdded(dataType, byUuid, only: only))
         }
+        if dataType.isDaySummary, removedSome {
+            // A deleted sample says nothing about its day, and a day of rings is not named in
+            // `deleted_records`: the days a sync keeps current are sent as they are now.
+            let recent = DailyTotals.window(now: now, calendar: DailyTotals.calendar())
+            result = IncrementalRead.merge(result, try await readDataForType(dataType, start: recent.start, end: now))
+        }
 
         var newestInStore: Date?
         if probeNewest, result != nil, !timeReadReachedNow, !byUuid.isEmpty {
@@ -520,6 +530,11 @@ final class HealthKitManager: ObservableObject, @unchecked Sendable {
         only: [String: Set<UUID>]
     ) async throws -> [(String, Any)]? {
         switch dataType {
+        case .activityRings:
+            // The added samples are what the rings count, not records: their days are sent.
+            let rings = try await readActivityRings(days: ActivityRings.days(of: added, calendar: DailyTotals.calendar()))
+            return rings.isEmpty ? nil : [(ActivityRings.payloadKey, rings)]
+
         case .sleep:
             let limit = HealthKitManager.sessionReadLimit
             var result: [(String, Any)]?
@@ -612,6 +627,8 @@ final class HealthKitManager: ObservableObject, @unchecked Sendable {
     /// nothing is cut off: a probe reads the start dates of the oldest samples of every
     /// sample type the payload type combines, and `SyncLimits.sliceEnd` picks the boundary.
     func nextSlice(for dataType: HealthDataType, from start: Date, to end: Date) async throws -> (end: Date, exact: Bool) {
+        // One record per day, however many samples the day holds: nothing to slice.
+        if dataType.isDaySummary { return (end, true) }
         let limit = SyncLimits.maxRecordsPerSync(for: dataType)
         let startDates = try await HealthKitManager.eachAnswered(dataType.hkSampleTypes) { sampleType in
             try await readSamples(type: sampleType, start: start, end: end, limit: limit).map(\.startDate)
@@ -1087,7 +1104,54 @@ final class HealthKitManager: ObservableObject, @unchecked Sendable {
             )
             let mapped = records.map { record(HealthRecordMapping.sexualActivityFields($0), from: $0) }
             return mapped.isEmpty ? nil : [(dataType.countedPayloadKey, mapped)]
+
+        case .activityRings:
+            let rings = try await readActivityRings(start: start, end: end)
+            return rings.isEmpty ? nil : [(ActivityRings.payloadKey, rings)]
+
+        case .floorsClimbed:
+            return try await quantityRecords(dataType, .flightsClimbed, start, end, HealthRecordMapping.floorsClimbedFields)
+
+        case .timeInDaylight:
+            return try await quantityRecords(dataType, .timeInDaylight, start, end, HealthRecordMapping.timeInDaylightFields)
+
+        case .walkingSpeed:
+            return try await quantityRecords(dataType, .walkingSpeed, start, end, HealthRecordMapping.walkingSpeedFields)
+
+        case .walkingStepLength:
+            return try await quantityRecords(dataType, .walkingStepLength, start, end, HealthRecordMapping.walkingStepLengthFields)
+
+        case .walkingAsymmetry:
+            return try await quantityRecords(dataType, .walkingAsymmetryPercentage, start, end, HealthRecordMapping.walkingShareFields)
+
+        case .walkingDoubleSupport:
+            return try await quantityRecords(dataType, .walkingDoubleSupportPercentage, start, end, HealthRecordMapping.walkingShareFields)
+
+        case .walkingSteadiness:
+            return try await quantityRecords(dataType, .appleWalkingSteadiness, start, end, HealthRecordMapping.walkingSteadinessFields)
+
+        case .sleepingWristTemperature:
+            return try await quantityRecords(
+                dataType, .appleSleepingWristTemperature, start, end, HealthRecordMapping.sleepingWristTemperatureFields
+            )
         }
+    }
+
+    /// The records of a type that reads one quantity type, under its payload key.
+    private func quantityRecords(
+        _ dataType: HealthDataType,
+        _ identifier: HKQuantityTypeIdentifier,
+        _ start: Date,
+        _ end: Date,
+        _ fields: (HKQuantitySample) -> [String: Any]
+    ) async throws -> [(String, Any)]? {
+        let samples = try await readQuantitySamples(
+            type: HKQuantityType(identifier),
+            start: start, end: end,
+            limit: SyncLimits.maxRecordsPerSync(for: dataType)
+        )
+        let mapped = samples.map { record(fields($0), from: $0) }
+        return mapped.isEmpty ? nil : [(dataType.countedPayloadKey, mapped)]
     }
 
     /// The payload's flow value; nil for a day logged as no flow, which is no bleeding.
