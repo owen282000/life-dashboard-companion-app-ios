@@ -474,6 +474,98 @@ final class HealthRecordMappingTests: XCTestCase {
         XCTAssertEqual(fields["end_time"] as? String, "2026-01-01T09:02:05Z")
     }
 
+    private func exercise(
+        kcal: Double?, meters: Double?, sending: Set<HealthDataType> = [.exercise, .activeCalories, .distance]
+    ) -> [String: Any] {
+        HealthRecordMapping.exerciseFields(
+            type: "running", start: start, end: start.addingTimeInterval(1_800), kcal: kcal, meters: meters,
+            sending: sending
+        )
+    }
+
+    func testAWorkoutsEnergyNeedsActiveCaloriesSwitchedOn() {
+        let fields = exercise(kcal: 412, meters: 5_012, sending: [.exercise, .distance])
+        XCTAssertNil(fields["kcal"])
+        XCTAssertEqual(fields["meters"] as? Double, 5_012)
+    }
+
+    func testAWorkoutsDistanceNeedsDistanceSwitchedOn() {
+        let fields = exercise(kcal: 412, meters: 5_012, sending: [.exercise, .activeCalories])
+        XCTAssertEqual(fields["kcal"] as? Double, 412)
+        XCTAssertNil(fields["meters"])
+    }
+
+    func testAWorkoutWithBothSwitchesOffIsWhatItWasBefore() throws {
+        let fields = exercise(kcal: 412, meters: 5_012, sending: [.exercise, .steps, .totalCalories])
+        XCTAssertEqual(Set(fields.keys), ["type", "start_time", "end_time", "duration_seconds"])
+        let text = try json(["exercise": [fields]])
+        XCTAssertFalse(text.contains("kcal"), text)
+        XCTAssertFalse(text.contains("meters"), text)
+    }
+
+    func testAWorkoutWithEnergyAndDistanceSendsBoth() throws {
+        let kcal = HealthRecordMapping.workoutKilocalories(recorded: 412.3456, legacyTotal: nil)
+        let meters = HealthRecordMapping.workoutMeters(activity: .running, legacyTotal: nil) {
+            $0 == .distanceWalkingRunning ? 5_012.3456 : nil
+        }
+        let fields = exercise(kcal: kcal, meters: meters)
+        XCTAssertEqual(fields["kcal"] as? Double, 412.3456)
+        XCTAssertEqual(fields["meters"] as? Double, 5_012.3456)
+        let text = try json(["exercise": [fields]])
+        XCTAssertTrue(text.contains(#""kcal":412.35"#), text)
+        XCTAssertTrue(text.contains(#""meters":5012.346"#), text)
+        XCTAssertTrue(text.contains(#""duration_seconds":1800"#), text)
+    }
+
+    func testAWorkoutWithoutDistanceLeavesMetersOut() throws {
+        let kcal = HealthRecordMapping.workoutKilocalories(recorded: 187, legacyTotal: nil)
+        let meters = HealthRecordMapping.workoutMeters(activity: .traditionalStrengthTraining, legacyTotal: nil) { _ in nil }
+        let fields = exercise(kcal: kcal, meters: meters)
+        XCTAssertEqual(fields["kcal"] as? Double, 187)
+        XCTAssertNil(fields["meters"])
+        XCTAssertFalse(try json(["exercise": [fields]]).contains("meters"))
+    }
+
+    func testAWorkoutWithoutDataLeavesBothOut() {
+        let kcal = HealthRecordMapping.workoutKilocalories(recorded: nil, legacyTotal: nil)
+        let meters = HealthRecordMapping.workoutMeters(activity: .yoga, legacyTotal: nil) { _ in nil }
+        let fields = exercise(kcal: kcal, meters: meters)
+        XCTAssertEqual(Set(fields.keys), ["type", "start_time", "end_time", "duration_seconds"])
+    }
+
+    func testAZeroIsLeftOutNotSent() {
+        XCTAssertNil(HealthRecordMapping.workoutKilocalories(recorded: 0, legacyTotal: nil))
+        XCTAssertNil(HealthRecordMapping.workoutKilocalories(recorded: nil, legacyTotal: 0))
+        XCTAssertNil(HealthRecordMapping.workoutMeters(activity: .running, legacyTotal: nil) { _ in 0 })
+        XCTAssertNil(HealthRecordMapping.workoutMeters(activity: .running, legacyTotal: 0) { _ in nil })
+    }
+
+    func testAWorkoutsDistanceIsTheOneOfItsActivity() {
+        let recorded: [HKQuantityTypeIdentifier: Double] = [
+            .distanceWalkingRunning: 10_000, .distanceCycling: 40_000, .distanceSwimming: 1_500,
+            .distanceWheelchair: 3_000, .distanceDownhillSnowSports: 12_000
+        ]
+        func meters(_ activity: HKWorkoutActivityType) -> Double? {
+            HealthRecordMapping.workoutMeters(activity: activity, legacyTotal: nil) { recorded[$0] }
+        }
+        XCTAssertEqual(meters(.running), 10_000)
+        XCTAssertEqual(meters(.walking), 10_000)
+        XCTAssertEqual(meters(.hiking), 10_000)
+        XCTAssertEqual(meters(.soccer), 10_000, "on foot unless HealthKit has a distance of its own for it")
+        XCTAssertEqual(meters(.cycling), 40_000)
+        XCTAssertEqual(meters(.swimming), 1_500)
+        XCTAssertEqual(meters(.wheelchairRunPace), 3_000)
+        XCTAssertEqual(meters(.snowboarding), 12_000)
+        XCTAssertEqual(meters(.swimBikeRun), 51_500, "a triathlon is the three together")
+    }
+
+    func testAnOlderWorkoutFallsBackOnItsSavedTotals() {
+        XCTAssertEqual(HealthRecordMapping.workoutKilocalories(recorded: nil, legacyTotal: 300), 300)
+        XCTAssertEqual(HealthRecordMapping.workoutKilocalories(recorded: 280, legacyTotal: 300), 280, "what it recorded comes first")
+        XCTAssertEqual(HealthRecordMapping.workoutMeters(activity: .rowing, legacyTotal: 2_000) { _ in nil }, 2_000)
+        XCTAssertEqual(HealthRecordMapping.workoutMeters(activity: .cycling, legacyTotal: 2_000) { $0 == .distanceCycling ? 1_900 : nil }, 1_900)
+    }
+
     func testTheWorkoutsThatWereOtherHaveTheirNames() {
         let named: [(HKWorkoutActivityType, String)] = [
             (.downhillSkiing, "downhill_skiing"), (.snowboarding, "snowboarding"), (.crossCountrySkiing, "cross_country_skiing"),
@@ -574,7 +666,7 @@ final class HealthRecordMappingTests: XCTestCase {
         ]
         let mapped = fractionFields(records)
         XCTAssertTrue(mapped.isSuperset(of: ["vo2_ml_per_min_per_kg", "celsius", "systolic", "calories", "caffeine_mg", "distance_meters"]))
-        let written = ["meters", "kilograms", "calories", "celsius", "liters", "mmol_per_liter", "percentage", "rate",
+        let written = ["meters", "kcal", "kilograms", "calories", "celsius", "liters", "mmol_per_liter", "percentage", "rate",
                        "heart_rate_variability_millis"]
         for field in mapped.union(written) {
             XCTAssertNotNil(PayloadJSON.decimals(for: field), field)

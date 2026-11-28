@@ -1236,9 +1236,11 @@ final class HealthKitManager: ObservableObject, @unchecked Sendable {
             limit: limit
         ).compactMap { $0 as? HKWorkout }
 
+        let sending = PreferencesManager.shared.healthEnabledDataTypes
         return workouts.map { workout in
             record(HealthRecordMapping.exerciseFields(
-                type: workout.workoutActivityType.name, start: workout.startDate, end: workout.endDate
+                type: workout.workoutActivityType.name, start: workout.startDate, end: workout.endDate,
+                kcal: workout.activeKilocalories, meters: workout.distanceMeters, sending: sending
             ), from: workout)
         }
     }
@@ -1310,6 +1312,30 @@ extension Date {
 
     var iso8601String: String {
         Date.iso8601Formatter.string(from: self)
+    }
+}
+
+extension HKWorkout {
+    /// What the workout recorded of one quantity type, from the statistics HealthKit keeps on
+    /// the workout itself, so it needs no read access beyond the workout.
+    private func sum(_ identifier: HKQuantityTypeIdentifier, in unit: HKUnit) -> Double? {
+        statistics(for: HKQuantityType(identifier))?.sumQuantity()?.doubleValue(for: unit)
+    }
+
+    /// The payload's `kcal`. `totalEnergyBurned` is what a workout saved the older way has.
+    var activeKilocalories: Double? {
+        HealthRecordMapping.workoutKilocalories(
+            recorded: sum(.activeEnergyBurned, in: .kilocalorie()),
+            legacyTotal: totalEnergyBurned?.doubleValue(for: .kilocalorie())
+        )
+    }
+
+    /// The payload's `meters`, see `HealthRecordMapping.workoutMeters`.
+    var distanceMeters: Double? {
+        HealthRecordMapping.workoutMeters(
+            activity: workoutActivityType,
+            legacyTotal: totalDistance?.doubleValue(for: .meter())
+        ) { sum($0, in: .meter()) }
     }
 }
 

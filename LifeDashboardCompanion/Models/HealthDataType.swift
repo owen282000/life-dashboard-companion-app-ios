@@ -344,13 +344,79 @@ enum HealthRecordMapping {
     /// `duration_seconds` is the end minus the start, pauses included, as Android's exercise
     /// session gives it, so one key means one thing whichever phone sent it. HKWorkout.duration
     /// leaves the pauses out, which made a run with a coffee stop shorter on iOS.
-    static func exerciseFields(type: String, start: Date, end: Date) -> [String: Any] {
-        [
+    ///
+    /// `kcal` and `meters` are what the workout itself recorded, and each is left out when the
+    /// workout has none: a strength session has no distance, and a workout typed in by hand may
+    /// have neither. A receiver that does not know them can ignore them.
+    ///
+    /// The switches under What to send count for them too: `sending` is the set of types that
+    /// are on, and `kcal` only goes out with Active Calories on, `meters` only with Distance on.
+    /// Someone who switched a type off does not get its figure through a workout.
+    static func exerciseFields(
+        type: String, start: Date, end: Date, kcal: Double? = nil, meters: Double? = nil,
+        sending: Set<HealthDataType> = []
+    ) -> [String: Any] {
+        var fields: [String: Any] = [
             "type": type,
             "start_time": start.iso8601String,
             "end_time": end.iso8601String,
             "duration_seconds": Int(end.timeIntervalSince(start))
         ]
+        if let kcal, sending.contains(.activeCalories) { fields["kcal"] = kcal }
+        if let meters, sending.contains(.distance) { fields["meters"] = meters }
+        return fields
+    }
+
+    /// The distance types that hold a workout's own distance: HealthKit keeps one per kind of
+    /// activity, and a workout carries statistics for the ones recorded during it. Walking and
+    /// running distance is the one for everything on foot, which is most activities; a
+    /// triathlon has three.
+    static func workoutDistanceIdentifiers(for activity: HKWorkoutActivityType) -> [HKQuantityTypeIdentifier] {
+        switch activity {
+        case .cycling, .handCycling:
+            return [.distanceCycling]
+        case .swimming:
+            return [.distanceSwimming]
+        case .wheelchairWalkPace, .wheelchairRunPace:
+            return [.distanceWheelchair]
+        case .downhillSkiing, .snowboarding:
+            return [.distanceDownhillSnowSports]
+        case .swimBikeRun:
+            return [.distanceSwimming, .distanceCycling, .distanceWalkingRunning]
+        case .rowing:
+            if #available(iOS 18.0, *) { return [.distanceRowing] }
+        case .paddleSports:
+            if #available(iOS 18.0, *) { return [.distancePaddleSports] }
+        case .crossCountrySkiing:
+            if #available(iOS 18.0, *) { return [.distanceCrossCountrySkiing] }
+        case .skatingSports:
+            if #available(iOS 18.0, *) { return [.distanceSkatingSports] }
+        default:
+            break
+        }
+        return [.distanceWalkingRunning]
+    }
+
+    /// A workout's `meters`: the sum of its own distance types, where `sum` gives what the
+    /// workout recorded of one type, or nil for none. `legacyTotal` is the total an older
+    /// workout was saved with, used when it has no statistics. Nothing, or zero, is nil, so
+    /// the field is left out rather than sent as 0.
+    static func workoutMeters(
+        activity: HKWorkoutActivityType, legacyTotal: Double?, sum: (HKQuantityTypeIdentifier) -> Double?
+    ) -> Double? {
+        let recorded = workoutDistanceIdentifiers(for: activity).compactMap(sum)
+        return measured(recorded.isEmpty ? legacyTotal : recorded.reduce(0, +))
+    }
+
+    /// A workout's `kcal`: the active energy it recorded, or the total an older workout was
+    /// saved with. Nothing, or zero, is nil.
+    static func workoutKilocalories(recorded: Double?, legacyTotal: Double?) -> Double? {
+        measured(recorded ?? legacyTotal)
+    }
+
+    private static func measured(_ value: Double?) -> Double? {
+        guard let value, value.isFinite, value > 0 else { return nil }
+        return value
     }
 
     static func vo2MaxFields(_ sample: HKQuantitySample) -> [String: Any] {
@@ -643,6 +709,7 @@ enum PayloadJSON {
         "distance_meters": 2,
         "kilograms": 2,
         "calories": 2,
+        "kcal": 2,
         "active_calories": 2,
         "total_calories": 2,
         "celsius": 2,
