@@ -111,6 +111,7 @@
 		B100001D /* SyncLimits.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100001D /* SyncLimits.swift */; };
 		CB45E75B4132649556FCA5F7 /* SeriesResolution.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02FD4BADFFFFA7A91C635B8D /* SeriesResolution.swift */; };
 		5FD4BA2492A1C35EFA84CDF9 /* DailyTotals.swift in Sources */ = {isa = PBXBuildFile; fileRef = C888638AD21A073D47F7FF06 /* DailyTotals.swift */; };
+		A39B10C2D4E5F60718293A4B /* ActivityRings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A39B10C2D4E5F60718293A4C /* ActivityRings.swift */; };
 		B100001E /* MenstruationPeriodBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100001E /* MenstruationPeriodBuilder.swift */; };
 		B100001F /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F100001F /* KeychainStore.swift */; };
 		425BFE57DA06ECDE64B15227 /* ClientCertificate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D24CBAEE6AE7E654EDF25D9 /* ClientCertificate.swift */; };
@@ -124,6 +125,7 @@
 		E3082CABD48139FACFF8B7CC /* HealthReadTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D81C9E902EF6B1BF3B0E00D6 /* HealthReadTests.swift */; };
 		7C6E6187A82E4D3D2DE1052E /* HealthRecordMappingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E54DAE6449747C349A981F33 /* HealthRecordMappingTests.swift */; };
 		44E8487608422138641BEF41 /* DailyTotalsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82FB64181646B58C39848FA5 /* DailyTotalsTests.swift */; };
+		A39B10C2D4E5F60718293A4D /* ActivityRingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A39B10C2D4E5F60718293A4E /* ActivityRingsTests.swift */; };
 		B1000027 /* MenstruationPeriodBuilderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000027 /* MenstruationPeriodBuilderTests.swift */; };
 		B1000028 /* LifeDashboardWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = F100002A /* LifeDashboardWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		B1000029 /* LifeDashboardWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000028 /* LifeDashboardWidget.swift */; };
@@ -293,6 +295,7 @@
 		F100001D /* SyncLimits.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncLimits.swift; sourceTree = "<group>"; };
 		02FD4BADFFFFA7A91C635B8D /* SeriesResolution.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeriesResolution.swift; sourceTree = "<group>"; };
 		C888638AD21A073D47F7FF06 /* DailyTotals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyTotals.swift; sourceTree = "<group>"; };
+		A39B10C2D4E5F60718293A4C /* ActivityRings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityRings.swift; sourceTree = "<group>"; };
 		F100001E /* MenstruationPeriodBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenstruationPeriodBuilder.swift; sourceTree = "<group>"; };
 		F100001F /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
 		8D24CBAEE6AE7E654EDF25D9 /* ClientCertificate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClientCertificate.swift; sourceTree = "<group>"; };
@@ -306,6 +309,7 @@
 		D81C9E902EF6B1BF3B0E00D6 /* HealthReadTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthReadTests.swift; sourceTree = "<group>"; };
 		E54DAE6449747C349A981F33 /* HealthRecordMappingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthRecordMappingTests.swift; sourceTree = "<group>"; };
 		82FB64181646B58C39848FA5 /* DailyTotalsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyTotalsTests.swift; sourceTree = "<group>"; };
+		A39B10C2D4E5F60718293A4E /* ActivityRingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityRingsTests.swift; sourceTree = "<group>"; };
 		F1000027 /* MenstruationPeriodBuilderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenstruationPeriodBuilderTests.swift; sourceTree = "<group>"; };
 		F1000028 /* LifeDashboardWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LifeDashboardWidget.swift; sourceTree = "<group>"; };
 		F1000029 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -520,6 +524,7 @@
 				8ADF33929F5514CE184DEC6C /* BackfillController.swift */,
 				FE10A6EA3D001E3511511497 /* HealthBackfill.swift */,
 				C888638AD21A073D47F7FF06 /* DailyTotals.swift */,
+				A39B10C2D4E5F60718293A4C /* ActivityRings.swift */,
 				BE9C139AF65123944A54194F /* SyncCoordinator.swift */,
 				268322C195A637B457089E32 /* BackgroundChances.swift */,
 				9471E366C4A2C6F56FEA371E /* SyncSchedule.swift */,
@@ -596,6 +601,7 @@
 				E54DAE6449747C349A981F33 /* HealthRecordMappingTests.swift */,
 				241D957FDC723CAC6D7963F5 /* HealthBackfillTests.swift */,
 				82FB64181646B58C39848FA5 /* DailyTotalsTests.swift */,
+				A39B10C2D4E5F60718293A4E /* ActivityRingsTests.swift */,
 				997D94866FC632E400CA19FE /* SyncScheduleTests.swift */,
 				F1000027 /* MenstruationPeriodBuilderTests.swift */,
 				B63FAA3ECB0756ADFB83A8D5 /* DeletionTrackingTests.swift */,
@@ -849,6 +855,7 @@
 				4B362D4265214953E4922095 /* BackfillController.swift in Sources */,
 				4A789195CF646BC598EE3895 /* HealthBackfill.swift in Sources */,
 				5FD4BA2492A1C35EFA84CDF9 /* DailyTotals.swift in Sources */,
+				A39B10C2D4E5F60718293A4B /* ActivityRings.swift in Sources */,
 				B3A21BB267D691F7A6B79947 /* SyncCoordinator.swift in Sources */,
 				71E8A079B2A7E1E09D93022D /* BackgroundChances.swift in Sources */,
 				3926DFCA91F5E32EEA0CF958 /* SyncSchedule.swift in Sources */,
@@ -912,6 +919,7 @@
 				7C6E6187A82E4D3D2DE1052E /* HealthRecordMappingTests.swift in Sources */,
 				C645491B9A672343848E7F72 /* HealthBackfillTests.swift in Sources */,
 				44E8487608422138641BEF41 /* DailyTotalsTests.swift in Sources */,
+				A39B10C2D4E5F60718293A4D /* ActivityRingsTests.swift in Sources */,
 				B4260DBDB8E691C0EFF94F8D /* SyncScheduleTests.swift in Sources */,
 				B1000027 /* MenstruationPeriodBuilderTests.swift in Sources */,
 				623D3B9E95C84EB505CBA3F3 /* DeletionTrackingTests.swift in Sources */,

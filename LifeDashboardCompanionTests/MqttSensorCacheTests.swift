@@ -129,8 +129,11 @@ final class MqttSensorCacheTests: XCTestCase {
         XCTAssertEqual(merged.map(\.state), ["80.1"])
     }
 
-    func testTheDaySensorsAreTheDayTotals() {
-        XCTAssertEqual(MqttSupport.daySensorKeys, ["steps_today", "distance_today", "active_calories_today", "total_calories_today"])
+    func testTheDaySensorsAreTheDayTotalsAndTheRings() {
+        XCTAssertEqual(MqttSupport.daySensorKeys, [
+            "steps_today", "distance_today", "active_calories_today", "total_calories_today", "floors_climbed_today",
+            "time_in_daylight_today", "move_ring_today", "move_minutes_today", "exercise_ring_today", "stand_ring_today"
+        ])
         XCTAssertTrue(Set(MqttSupport.daySensorKeys).isSubset(of: Set(MqttSupport.allSensorKeys)))
     }
 

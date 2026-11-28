@@ -18,7 +18,10 @@ enum LDTypeCategory: String, CaseIterable, Hashable {
     var types: [HealthDataType] {
         switch self {
         case .activity:
-            return [.steps, .distance, .activeCalories, .totalCalories, .exercise]
+            return [
+                .activityRings, .steps, .distance, .floorsClimbed, .activeCalories, .totalCalories, .exercise,
+                .walkingSpeed, .walkingStepLength, .walkingAsymmetry, .walkingDoubleSupport, .walkingSteadiness
+            ]
         case .body:
             return [.weight, .height, .bodyFat, .leanBodyMass]
         case .heartAndVitals:
@@ -27,7 +30,7 @@ enum LDTypeCategory: String, CaseIterable, Hashable {
                 .respiratoryRate, .bodyTemperature, .basalBodyTemperature, .bloodGlucose, .vo2Max
             ]
         case .sleepAndMind:
-            return [.sleep, .mindfulness]
+            return [.sleep, .sleepingWristTemperature, .mindfulness, .timeInDaylight]
         case .foodAndDrink:
             return [.hydration, .nutrition]
         case .cycleTracking:
@@ -42,12 +45,11 @@ enum LDTypeCategory: String, CaseIterable, Hashable {
         switch self {
         case .activity:
             return [
-                "Activity Rings", "Exercise Minutes", "Move Minutes", "Stand Minutes", "Stand Hours",
-                "Flights Climbed", "Wheelchair Pushes", "Swimming Strokes", "Nike Fuel", "Physical Effort",
+                "Exercise Minutes", "Move Minutes", "Stand Minutes", "Stand Hours",
+                "Wheelchair Pushes", "Swimming Strokes", "Nike Fuel", "Physical Effort",
                 "Workout Effort", "Estimated Workout Effort", "Underwater Depth", "Water Temperature",
-                "Walking Speed", "Walking Step Length", "Walking Asymmetry", "Double Support Time",
                 "Walking Heart Rate", "Stair Ascent Speed", "Stair Descent Speed", "Six-Minute Walk",
-                "Walking Steadiness", "Walking Steadiness Events", "Running Speed", "Running Power",
+                "Walking Steadiness Events", "Running Speed", "Running Power",
                 "Running Stride Length", "Ground Contact Time", "Vertical Oscillation", "Cycling Speed",
                 "Cycling Power", "Cycling Cadence", "Functional Threshold Power",
                 "Cross-Country Skiing Speed", "Paddle Sports Speed", "Rowing Speed"
@@ -63,7 +65,7 @@ enum LDTypeCategory: String, CaseIterable, Hashable {
                 "Peak Expiratory Flow", "Inhaler Usage", "Number of Falls", "Electrodermal Activity"
             ]
         case .sleepAndMind:
-            return ["State of Mind", "Wrist Temperature During Sleep", "Breathing Disturbances", "Sleep Apnea Events"]
+            return ["State of Mind", "Breathing Disturbances", "Sleep Apnea Events"]
         case .foodAndDrink:
             return ["Alcoholic Drinks"]
         case .cycleTracking:
@@ -115,7 +117,7 @@ enum LDNotAvailableGroup: CaseIterable, Hashable {
             ]
         case .soundAndHabits:
             return [
-                "Time in Daylight", "UV Exposure", "Environmental Sound Levels", "Headphone Audio Levels",
+                "UV Exposure", "Environmental Sound Levels", "Headphone Audio Levels",
                 "Environmental Sound Reduction", "Loud Environment Events", "Loud Headphone Events",
                 "Hearing Tests", "Handwashing", "Toothbrushing"
             ]

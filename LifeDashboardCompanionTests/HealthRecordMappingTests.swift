@@ -13,8 +13,18 @@ final class HealthRecordMappingTests: XCTestCase {
         "nutrition", "mindfulness", "body_fat", "lean_body_mass", "bone_mass", "body_water_mass",
         "heart_rate_variability", "menstruation_flow", "basal_metabolic_rate", "vo2_max",
         "skin_temperature", "basal_body_temperature", "intermenstrual_bleeding", "ovulation_test",
-        "cervical_mucus", "sexual_activity"
+        "cervical_mucus", "sexual_activity", "floors_climbed"
     ]
+
+    /// Keys only an iPhone sends: Health Connect has no record that means the same.
+    private let iosOnlyPayloadKeys: Set<String> = [
+        "activity_rings", "time_in_daylight", "walking_speed", "walking_step_length", "walking_asymmetry",
+        "walking_double_support", "walking_steadiness", "sleeping_wrist_temperature"
+    ]
+
+    private func intervalSample(_ identifier: HKQuantityTypeIdentifier, _ quantity: HKQuantity, minutes: Double = 10) -> HKQuantitySample {
+        HKQuantitySample(type: HKQuantityType(identifier), quantity: quantity, start: start, end: start.addingTimeInterval(minutes * 60))
+    }
 
     private let start = Date(timeIntervalSince1970: 1_767_254_400)  // 2026-01-01T08:00:00Z
 
@@ -39,13 +49,121 @@ final class HealthRecordMappingTests: XCTestCase {
         XCTAssertEqual(HealthDataType.ovulationTest.rawValue, "OVULATION_TEST")
         XCTAssertEqual(HealthDataType.cervicalMucus.rawValue, "CERVICAL_MUCUS")
         XCTAssertEqual(HealthDataType.sexualActivity.rawValue, "SEXUAL_ACTIVITY")
-        XCTAssertEqual(HealthDataType.allCases.count, 28)
+        XCTAssertEqual(HealthDataType.floorsClimbed.rawValue, "FLOORS_CLIMBED")
+        XCTAssertEqual(HealthDataType.allCases.count, 37)
+    }
+
+    func testEveryTypeDecodesFromItsStoredName() {
+        for type in HealthDataType.allCases {
+            XCTAssertEqual(HealthDataType(rawValue: type.rawValue), type)
+            XCTAssertEqual(type.rawValue, type.rawValue.uppercased())
+        }
     }
 
     func testCountedPayloadKeysAreUniqueAndKnownToAndroid() {
         let keys = HealthDataType.allCases.map(\.countedPayloadKey)
         XCTAssertEqual(Set(keys).count, keys.count)
-        XCTAssertTrue(Set(keys).isSubset(of: androidPayloadKeys), "unknown keys: \(Set(keys).subtracting(androidPayloadKeys))")
+        let known = androidPayloadKeys.union(iosOnlyPayloadKeys)
+        XCTAssertTrue(Set(keys).isSubset(of: known), "unknown keys: \(Set(keys).subtracting(known))")
+        XCTAssertTrue(androidPayloadKeys.isDisjoint(with: iosOnlyPayloadKeys))
+        for key in keys {
+            XCTAssertNotNil(key.range(of: "^[a-z0-9]+(_[a-z0-9]+)*$", options: .regularExpression), key)
+        }
+    }
+
+    func testTheMobilityAndDaylightTypesReadExactlyOneSampleType() {
+        let expected: [HealthDataType: HKQuantityTypeIdentifier] = [
+            .floorsClimbed: .flightsClimbed,
+            .timeInDaylight: .timeInDaylight,
+            .walkingSpeed: .walkingSpeed,
+            .walkingStepLength: .walkingStepLength,
+            .walkingAsymmetry: .walkingAsymmetryPercentage,
+            .walkingDoubleSupport: .walkingDoubleSupportPercentage,
+            .walkingSteadiness: .appleWalkingSteadiness,
+            .sleepingWristTemperature: .appleSleepingWristTemperature
+        ]
+        for (type, identifier) in expected {
+            XCTAssertEqual(type.hkSampleTypes, [HKQuantityType(identifier)], "\(type)")
+            XCTAssertEqual(type.deletionSampleTypes, type.hkSampleTypes, "\(type)")
+            XCTAssertEqual(type.deletionPayloadKey, type.countedPayloadKey, "\(type)")
+            XCTAssertEqual(type.hkReadTypes, [HKQuantityType(identifier)], "\(type)")
+            XCTAssertFalse(type.isDaySummary)
+            XCTAssertEqual(SyncLimits.maxRecordsPerSync(for: type), 200)
+        }
+    }
+
+    // MARK: - Floors, daylight, walking and wrist temperature
+
+    func testFloorsClimbedUsesTheFieldsAgreedWithAndroid() {
+        XCTAssertEqual(HealthDataType.floorsClimbed.countedPayloadKey, "floors_climbed")
+        let sample = intervalSample(.flightsClimbed, HKQuantity(unit: .count(), doubleValue: 3))
+        let record = HealthRecordMapping.record(HealthRecordMapping.floorsClimbedFields(sample), from: sample)
+        XCTAssertEqual(Set(record.keys), ["floors", "start_time", "end_time", "uuid", "source"])
+        XCTAssertEqual(record["floors"] as? Int, 3)
+        XCTAssertEqual(record["start_time"] as? String, "2026-01-01T08:00:00Z")
+        XCTAssertEqual(record["end_time"] as? String, "2026-01-01T08:10:00Z")
+        XCTAssertEqual(record["uuid"] as? String, sample.uuid.uuidString)
+    }
+
+    func testAFractionOfAFlightIsRounded() {
+        let sample = intervalSample(.flightsClimbed, HKQuantity(unit: .count(), doubleValue: 1.6))
+        XCTAssertEqual(HealthRecordMapping.floorsClimbedFields(sample)["floors"] as? Int, 2)
+    }
+
+    func testTimeInDaylightIsSentInMinutes() throws {
+        let sample = intervalSample(.timeInDaylight, HKQuantity(unit: .second(), doubleValue: 754), minutes: 30)
+        let fields = HealthRecordMapping.timeInDaylightFields(sample)
+        XCTAssertEqual(Set(fields.keys), ["minutes", "start_time", "end_time"])
+        XCTAssertEqual(fields["minutes"] as? Double ?? 0, 12.5667, accuracy: 0.001)
+        XCTAssertEqual(fields["end_time"] as? String, "2026-01-01T08:30:00Z")
+        let json = String(bytes: try XCTUnwrap(PayloadJSON.data(["time_in_daylight": [fields]])), encoding: .utf8)
+        XCTAssertTrue(json?.contains("\"minutes\":12.6") == true, json ?? "")
+    }
+
+    func testWalkingSpeedIsSentInMetersPerSecond() throws {
+        let kilometersPerHour = HKUnit.meterUnit(with: .kilo).unitDivided(by: .hour())
+        let sample = intervalSample(.walkingSpeed, HKQuantity(unit: kilometersPerHour, doubleValue: 4.7))
+        let fields = HealthRecordMapping.walkingSpeedFields(sample)
+        XCTAssertEqual(Set(fields.keys), ["meters_per_second", "start_time", "end_time"])
+        XCTAssertEqual(fields["meters_per_second"] as? Double ?? 0, 1.30556, accuracy: 0.0001)
+        let json = String(bytes: try XCTUnwrap(PayloadJSON.data(["walking_speed": [fields]])), encoding: .utf8)
+        XCTAssertTrue(json?.contains("\"meters_per_second\":1.306") == true, json ?? "")
+    }
+
+    func testWalkingStepLengthIsSentInMeters() {
+        let sample = intervalSample(.walkingStepLength, HKQuantity(unit: .meterUnit(with: .centi), doubleValue: 68))
+        let fields = HealthRecordMapping.walkingStepLengthFields(sample)
+        XCTAssertEqual(Set(fields.keys), ["meters", "start_time", "end_time"])
+        XCTAssertEqual(fields["meters"] as? Double ?? 0, 0.68, accuracy: 0.0001)
+    }
+
+    func testWalkingAsymmetryAndDoubleSupportAreSentAsZeroToAHundred() {
+        let asymmetry = intervalSample(.walkingAsymmetryPercentage, HKQuantity(unit: .percent(), doubleValue: 0.04))
+        let support = intervalSample(.walkingDoubleSupportPercentage, HKQuantity(unit: .percent(), doubleValue: 0.287))
+        XCTAssertEqual(HealthRecordMapping.walkingShareFields(asymmetry)["percentage"] as? Double ?? 0, 4, accuracy: 0.0001)
+        XCTAssertEqual(HealthRecordMapping.walkingShareFields(support)["percentage"] as? Double ?? 0, 28.7, accuracy: 0.0001)
+        XCTAssertEqual(Set(HealthRecordMapping.walkingShareFields(support).keys), ["percentage", "start_time", "end_time"])
+    }
+
+    func testWalkingSteadinessCarriesItsScoreAndHealthsLevel() {
+        let expected: [(Double, String)] = [(0.82, "ok"), (0.31, "low"), (0.12, "very_low")]
+        for (score, level) in expected {
+            let sample = intervalSample(.appleWalkingSteadiness, HKQuantity(unit: .percent(), doubleValue: score))
+            let fields = HealthRecordMapping.walkingSteadinessFields(sample)
+            XCTAssertEqual(Set(fields.keys), ["percentage", "classification", "start_time", "end_time"])
+            XCTAssertEqual(fields["percentage"] as? Double ?? 0, score * 100, accuracy: 0.0001)
+            XCTAssertEqual(fields["classification"] as? String, level, "\(score)")
+        }
+    }
+
+    func testSleepingWristTemperatureIsSentInCelsiusOverTheNight() throws {
+        let sample = intervalSample(.appleSleepingWristTemperature, HKQuantity(unit: .degreeFahrenheit(), doubleValue: 96.26), minutes: 420)
+        let fields = HealthRecordMapping.sleepingWristTemperatureFields(sample)
+        XCTAssertEqual(Set(fields.keys), ["celsius", "start_time", "end_time"])
+        XCTAssertEqual(fields["celsius"] as? Double ?? 0, 35.7, accuracy: 0.001)
+        XCTAssertEqual(fields["end_time"] as? String, "2026-01-01T15:00:00Z")
+        let json = String(bytes: try XCTUnwrap(PayloadJSON.data(["sleeping_wrist_temperature": [fields]])), encoding: .utf8)
+        XCTAssertTrue(json?.contains("\"celsius\":35.7,") == true, json ?? "")
     }
 
     func testNewTypesReadExactlyOneSampleType() {

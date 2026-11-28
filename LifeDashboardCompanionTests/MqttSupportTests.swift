@@ -307,6 +307,136 @@ final class MqttSupportTests: XCTestCase {
         XCTAssertEqual(sensors["total_calories_today"]?.state, "1891")
     }
 
+    func testFloorsAndDaylightBecomeDaySensors() throws {
+        let payload: [String: Any] = [
+            "floors_climbed": [["floors": 2, "start_time": "2026-09-30T08:00:00Z", "end_time": "2026-09-30T08:10:00Z"]],
+            "time_in_daylight": [["minutes": 6.5, "start_time": "2026-09-30T08:00:00Z", "end_time": "2026-09-30T08:10:00Z"]],
+            "daily_totals": [["date": "2026-09-30", "floors_climbed": 14, "time_in_daylight_minutes": 73.6]]
+        ]
+        let sensors = Dictionary(uniqueKeysWithValues: MqttSupport.sensors(from: payload, today: "2026-09-30").map { ($0.key, $0) })
+        XCTAssertEqual(Set(sensors.keys), ["floors_climbed_today", "time_in_daylight_today"], "no latest-record sensor for one stretch")
+
+        let floors = try XCTUnwrap(sensors["floors_climbed_today"])
+        XCTAssertEqual(floors.name, "Floors Climbed Today")
+        XCTAssertEqual(floors.state, "14")
+        XCTAssertEqual(floors.unit, "floors")
+        XCTAssertEqual(floors.stateClass, "total_increasing")
+        XCTAssertEqual(floors.attributes, ["date": "2026-09-30"])
+
+        let daylight = try XCTUnwrap(sensors["time_in_daylight_today"])
+        XCTAssertEqual(daylight.name, "Time in Daylight Today")
+        XCTAssertEqual(daylight.state, "74")
+        XCTAssertEqual(daylight.unit, "min")
+        XCTAssertEqual(daylight.deviceClass, "duration")
+    }
+
+    // MARK: - Activity rings
+
+    private let rings: [String: Any] = [
+        "activity_rings": [
+            ["date": "2026-09-29", "move_kcal": 640.0, "move_goal_kcal": 500, "exercise_minutes": 55, "exercise_goal_minutes": 30,
+             "stand_hours": 13, "stand_goal_hours": 12],
+            ["date": "2026-09-30", "move_kcal": 412.34, "move_goal_kcal": 500, "exercise_minutes": 34, "exercise_goal_minutes": 30,
+             "stand_hours": 9, "stand_goal_hours": 12]
+        ]
+    ]
+
+    func testTodaysRingsBecomeThreeSensorsWithTheirGoal() throws {
+        let sensors = Dictionary(uniqueKeysWithValues: MqttSupport.sensors(from: rings, today: "2026-09-30").map { ($0.key, $0) })
+        XCTAssertEqual(Set(sensors.keys), ["move_ring_today", "exercise_ring_today", "stand_ring_today"])
+
+        let move = try XCTUnwrap(sensors["move_ring_today"])
+        XCTAssertEqual(move.name, "Move Ring Today")
+        XCTAssertEqual(move.state, "412")
+        XCTAssertEqual(move.unit, "kcal")
+        XCTAssertEqual(move.stateClass, "total_increasing")
+        XCTAssertEqual(move.attributes, ["date": "2026-09-30", "goal": "500"])
+
+        let exercise = try XCTUnwrap(sensors["exercise_ring_today"])
+        XCTAssertEqual(exercise.state, "34")
+        XCTAssertEqual(exercise.unit, "min")
+        XCTAssertEqual(exercise.deviceClass, "duration")
+        XCTAssertEqual(exercise.attributes["goal"], "30")
+
+        let stand = try XCTUnwrap(sensors["stand_ring_today"])
+        XCTAssertEqual(stand.state, "9")
+        XCTAssertEqual(stand.unit, "h")
+        XCTAssertEqual(stand.attributes["goal"], "12")
+
+        for sensor in sensors.values {
+            let config = try XCTUnwrap(JSONSerialization.jsonObject(
+                with: MqttSupport.discoveryConfigJSON(for: sensor, baseTopic: "lifedashboard-ios", appVersion: "1.0")
+            ) as? [String: Any])
+            XCTAssertEqual(config["unique_id"] as? String, "life_dashboard_companion_ios_\(sensor.key)")
+            XCTAssertEqual(config["suggested_display_precision"] as? Int, 0)
+        }
+    }
+
+    func testAnotherDaysRingsAreNotTodays() {
+        XCTAssertEqual(MqttSupport.sensors(from: rings, today: "2026-10-01"), [])
+        XCTAssertEqual(MqttSupport.sensors(from: rings), [], "without a day nothing says which rings are today's")
+    }
+
+    func testARingTheDayDoesNotHaveGetsNoSensor() {
+        let payload: [String: Any] = ["activity_rings": [["date": "2026-09-30", "move_minutes": 48, "move_goal_minutes": 60]]]
+        let sensors = MqttSupport.sensors(from: payload, today: "2026-09-30")
+        XCTAssertEqual(sensors.map(\.key), ["move_minutes_today"])
+        XCTAssertEqual(sensors.first?.unit, "min")
+    }
+
+    func testEveryRingSensorHoldsOneDayAndIsClearedOnARename() {
+        for key in ["move_ring_today", "move_minutes_today", "exercise_ring_today", "stand_ring_today",
+                    "floors_climbed_today", "time_in_daylight_today"] {
+            XCTAssertTrue(MqttSupport.daySensorKeys.contains(key), key)
+            XCTAssertTrue(MqttSupport.allSensorKeys.contains(key), key)
+        }
+        XCTAssertEqual(Set(MqttSupport.allSensorKeys).count, MqttSupport.allSensorKeys.count)
+    }
+
+    // MARK: - Walking and wrist temperature
+
+    func testWalkingMetricsAndWristTemperatureBecomeLatestValueSensors() throws {
+        let payload: [String: Any] = [
+            "walking_speed": [
+                ["meters_per_second": 1.1, "start_time": "2026-09-30T07:00:00Z", "end_time": "2026-09-30T07:05:00Z"],
+                ["meters_per_second": 1.306, "start_time": "2026-09-30T08:00:00Z", "end_time": "2026-09-30T08:05:00Z", "source": "iPhone"]
+            ],
+            "walking_step_length": [["meters": 0.684, "start_time": "2026-09-30T08:00:00Z", "end_time": "2026-09-30T08:05:00Z"]],
+            "walking_asymmetry": [["percentage": 4.0, "start_time": "2026-09-30T08:00:00Z", "end_time": "2026-09-30T08:05:00Z"]],
+            "walking_double_support": [["percentage": 28.74, "start_time": "2026-09-30T08:00:00Z", "end_time": "2026-09-30T08:05:00Z"]],
+            "walking_steadiness": [["percentage": 82.0, "classification": "ok", "start_time": "2026-09-23T00:00:00Z", "end_time": "2026-09-30T00:00:00Z"]],
+            "sleeping_wrist_temperature": [["celsius": 35.704, "start_time": "2026-09-29T22:00:00Z", "end_time": "2026-09-30T05:00:00Z"]]
+        ]
+        let sensors = Dictionary(uniqueKeysWithValues: MqttSupport.sensors(from: payload).map { ($0.key, $0) })
+        XCTAssertEqual(Set(sensors.keys), [
+            "walking_speed", "walking_step_length", "walking_asymmetry", "walking_double_support", "walking_steadiness",
+            "sleeping_wrist_temperature"
+        ])
+        XCTAssertTrue(Set(sensors.keys).isSubset(of: Set(MqttSupport.allSensorKeys)))
+
+        let speed = try XCTUnwrap(sensors["walking_speed"])
+        XCTAssertEqual(speed.name, "Walking Speed")
+        XCTAssertEqual(speed.state, "1.31")
+        XCTAssertEqual(speed.unit, "m/s")
+        XCTAssertEqual(speed.deviceClass, "speed")
+        XCTAssertEqual(speed.attributes, ["measured_at": "2026-09-30T08:05:00Z", "source": "iPhone"])
+
+        XCTAssertEqual(sensors["walking_step_length"]?.state, "0.68")
+        XCTAssertEqual(sensors["walking_step_length"]?.unit, "m")
+        XCTAssertEqual(sensors["walking_asymmetry"]?.state, "4.0")
+        XCTAssertEqual(sensors["walking_double_support"]?.state, "28.7")
+        XCTAssertEqual(sensors["walking_double_support"]?.name, "Double Support Time")
+        XCTAssertEqual(sensors["walking_steadiness"]?.state, "82.0")
+        XCTAssertEqual(sensors["walking_steadiness"]?.unit, "%")
+
+        let wrist = try XCTUnwrap(sensors["sleeping_wrist_temperature"])
+        XCTAssertEqual(wrist.name, "Sleeping Wrist Temperature")
+        XCTAssertEqual(wrist.state, "35.70")
+        XCTAssertEqual(wrist.unit, "°C")
+        XCTAssertEqual(wrist.deviceClass, "temperature")
+        XCTAssertEqual(wrist.attributes["measured_at"], "2026-09-30T05:00:00Z")
+    }
+
     /// Yesterday's entry is not today's total: shortly after midnight it would pass for one.
     func testNoEntryForTodayPublishesNoDaySensors() {
         XCTAssertEqual(MqttSupport.sensors(from: totals, today: "2026-10-01"), [])

@@ -116,12 +116,13 @@ enum MqttSupport {
     /// slug, not only the ones in the sensor cache, which starts empty on the update that
     /// brought it and is not in backups.
     static var allSensorKeys: [String] {
-        dayTotals.map(\.sensorKey) + mappings.map(\.sensorKey) + ["blood_pressure_systolic", "blood_pressure_diastolic"]
+        daySensorKeys + mappings.map(\.sensorKey) + ["blood_pressure_systolic", "blood_pressure_diastolic"]
     }
 
-    /// The keys of today's totals, which hold one day and carry it in a `date` attribute.
+    /// The keys of today's totals and rings, which hold one day and carry it in a `date`
+    /// attribute.
     static var daySensorKeys: [String] {
-        dayTotals.map(\.sensorKey)
+        dayTotals.map(\.sensorKey) + ringSensors.map(\.sensorKey)
     }
 
     /// Keys that versions up to 1.4.1 published as "(latest record)" sensors, replaced by the
@@ -143,7 +144,33 @@ enum MqttSupport {
         DayTotal(field: "steps", sensorKey: "steps_today", name: "Steps Today", unit: "steps", deviceClass: nil),
         DayTotal(field: "distance_meters", sensorKey: "distance_today", name: "Distance Today", unit: "m", deviceClass: "distance"),
         DayTotal(field: "active_calories", sensorKey: "active_calories_today", name: "Active Calories Today", unit: "kcal", deviceClass: nil),
-        DayTotal(field: "total_calories", sensorKey: "total_calories_today", name: "Total Calories Today", unit: "kcal", deviceClass: nil)
+        DayTotal(field: "total_calories", sensorKey: "total_calories_today", name: "Total Calories Today", unit: "kcal", deviceClass: nil),
+        DayTotal(field: "floors_climbed", sensorKey: "floors_climbed_today", name: "Floors Climbed Today", unit: "floors", deviceClass: nil),
+        DayTotal(field: "time_in_daylight_minutes", sensorKey: "time_in_daylight_today", name: "Time in Daylight Today",
+                 unit: "min", deviceClass: "duration")
+    ]
+
+    /// Today's rings, from the `activity_rings` record of today: what each ring reached, with
+    /// its goal as an attribute next to the date. Sensors of their own, since a ring is a day
+    /// figure like the totals but comes with its own record.
+    private struct RingSensor {
+        let field: String
+        let goalField: String
+        let sensorKey: String
+        let name: String
+        let unit: String
+        let deviceClass: String?
+    }
+
+    private static let ringSensors: [RingSensor] = [
+        RingSensor(field: "move_kcal", goalField: "move_goal_kcal", sensorKey: "move_ring_today",
+                   name: "Move Ring Today", unit: "kcal", deviceClass: nil),
+        RingSensor(field: "move_minutes", goalField: "move_goal_minutes", sensorKey: "move_minutes_today",
+                   name: "Move Minutes Today", unit: "min", deviceClass: "duration"),
+        RingSensor(field: "exercise_minutes", goalField: "exercise_goal_minutes", sensorKey: "exercise_ring_today",
+                   name: "Exercise Ring Today", unit: "min", deviceClass: "duration"),
+        RingSensor(field: "stand_hours", goalField: "stand_goal_hours", sensorKey: "stand_ring_today",
+                   name: "Stand Ring Today", unit: "h", deviceClass: nil)
     ]
 
     private struct Mapping {
@@ -195,7 +222,19 @@ enum MqttSupport {
         Mapping(payloadKey: "lean_body_mass", sensorKey: "lean_body_mass", name: "Lean Body Mass",
                 valueField: "kilograms", timeField: "time", unit: "kg", deviceClass: "weight", decimals: 1),
         Mapping(payloadKey: "vo2_max", sensorKey: "vo2_max", name: "VO2 Max",
-                valueField: "vo2_ml_per_min_per_kg", timeField: "time", unit: "mL/min/kg", deviceClass: nil, decimals: 1)
+                valueField: "vo2_ml_per_min_per_kg", timeField: "time", unit: "mL/min/kg", deviceClass: nil, decimals: 1),
+        Mapping(payloadKey: "walking_speed", sensorKey: "walking_speed", name: "Walking Speed",
+                valueField: "meters_per_second", timeField: "end_time", unit: "m/s", deviceClass: "speed", decimals: 2),
+        Mapping(payloadKey: "walking_step_length", sensorKey: "walking_step_length", name: "Walking Step Length",
+                valueField: "meters", timeField: "end_time", unit: "m", deviceClass: "distance", decimals: 2),
+        Mapping(payloadKey: "walking_asymmetry", sensorKey: "walking_asymmetry", name: "Walking Asymmetry",
+                valueField: "percentage", timeField: "end_time", unit: "%", deviceClass: nil, decimals: 1),
+        Mapping(payloadKey: "walking_double_support", sensorKey: "walking_double_support", name: "Double Support Time",
+                valueField: "percentage", timeField: "end_time", unit: "%", deviceClass: nil, decimals: 1),
+        Mapping(payloadKey: "walking_steadiness", sensorKey: "walking_steadiness", name: "Walking Steadiness",
+                valueField: "percentage", timeField: "end_time", unit: "%", deviceClass: nil, decimals: 1),
+        Mapping(payloadKey: "sleeping_wrist_temperature", sensorKey: "sleeping_wrist_temperature", name: "Sleeping Wrist Temperature",
+                valueField: "celsius", timeField: "end_time", unit: "°C", deviceClass: "temperature", decimals: 2)
     ]
 
     /// Android sends a blood pressure value as Kotlin writes the double, 121.0; one decimal is
@@ -218,6 +257,26 @@ enum MqttSupport {
                     unit: total.unit,
                     deviceClass: total.deviceClass,
                     attributes: ["date": today],
+                    stateClass: "total_increasing"
+                ))
+            }
+        }
+
+        if let today, let days = payload[ActivityRings.payloadKey] as? [[String: Any]],
+           let rings = days.first(where: { $0["date"] as? String == today }) {
+            for ring in ringSensors {
+                guard let value = numericValue(rings[ring.field]), value.isFinite, value.magnitude < 1e15 else { continue }
+                var attributes = ["date": today]
+                if let goal = numericValue(rings[ring.goalField]), goal.isFinite, goal.magnitude < 1e15 {
+                    attributes["goal"] = String(Int(goal.rounded()))
+                }
+                sensors.append(MqttSensor(
+                    key: ring.sensorKey,
+                    name: ring.name,
+                    state: String(Int(value.rounded())),
+                    unit: ring.unit,
+                    deviceClass: ring.deviceClass,
+                    attributes: attributes,
                     stateClass: "total_increasing"
                 ))
             }

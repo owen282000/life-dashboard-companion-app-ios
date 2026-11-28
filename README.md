@@ -62,7 +62,7 @@ Your Apple Watch, iPhone, ring or scale already writes to Apple Health. This app
 
 ## What you get
 
-- **28 data types.** Steps, sleep with stages, heart rate and HRV, weight and body composition, blood pressure, glucose, workouts, nutrition, VO2 max, cycle tracking and more. Together they read 74 Apple Health types (70 on iOS 17), because nutrition alone is 38 and distance is one per activity. Each data type is off until you switch it on, by hand or with **Essentials** or **All types**.
+- **37 data types.** The Activity rings with their goals, steps, sleep with stages, heart rate and HRV, weight and body composition, blood pressure, glucose, workouts, nutrition, VO2 max, walking metrics, wrist temperature, cycle tracking and more. Together they read 85 Apple Health types (81 on iOS 17), because nutrition alone is 38 and distance is one per activity. Each data type is off until you switch it on, by hand or with **Essentials** or **All types**.
 - **Every record, plus clean daily totals.** Every record goes out with the app or device that wrote it. Daily totals for steps, distance and calories come from Apple Health's own statistics, so a walk recorded by both iPhone and Watch counts once.
 - **All your history.** Backfill from 30 days up to 5 years, or everything Apple Health has, in one go. In Home Assistant each day lands on its own date. When you delete a record in Apple Health, the next sync tells your server.
 - **Runs in the background.** An interval or fixed times, on the days you pick, with quiet hours. iOS decides the exact moment, and most syncs come when you unlock the iPhone. For an exact time, a Shortcuts automation runs **Sync Health Data**. Payloads that can't be delivered wait on the iPhone for the next sync. When iOS holds syncs back (Background App Refresh off, Low Power Mode on) or nothing arrives for days, the app says so.
@@ -167,7 +167,7 @@ There are two ways in. Neither needs YAML.
 | | Life Dashboard integration | MQTT |
 |---|---|---|
 | Setup | Marketplace, then scan a QR code | Enter your broker |
-| Sensors | 20 of 28 types, blood pressure as two | The same |
+| Sensors | 20 of 37 types, blood pressure as two | 29 of 37 types: those, and the rings, floors, daylight, walking metrics and wrist temperature |
 | History | Every day, as far back as Apple Health has data, through backfill | From the first sync on |
 | Workouts and mindfulness | The last workout and each session, with the heart rate, calories and distance recorded during it, and minutes per day | No |
 | Sleep stages and food | Hours per sleep stage for every night, the last night's stages, and the calories, protein, carbs and fat you ate today | No |
@@ -187,7 +187,7 @@ Keep it. It does presence, notifications and device sensors, and this app doesn'
 
 Home Assistant's Companion app reads Apple Health too. Its Apple Health sensors ([#5272](https://github.com/home-assistant/iOS/pull/5272), [#5638](https://github.com/home-assistant/iOS/pull/5638)) cover steps, heart rate, weight, blood pressure, sleep stages and more, each as one sensor with today's total or the newest reading. Their history in Home Assistant starts the day you switch them on, and workout details, meals and cycle tracking aren't among them.
 
-This app covers the health side in depth: 28 types, every record with the app or device that wrote it, all your history backfilled, each day on its own date, and MQTT or a webhook when Home Assistant isn't the only place it should go.
+This app covers the health side in depth: 37 types, every record with the app or device that wrote it, all your history backfilled, each day on its own date, and MQTT or a webhook when Home Assistant isn't the only place it should go.
 
 </details>
 

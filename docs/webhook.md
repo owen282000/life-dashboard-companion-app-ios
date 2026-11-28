@@ -50,14 +50,14 @@ A receiver can let its users connect by scanning one QR code, as the Life Dashbo
 
 Every record carries:
 
-- `uuid`: the HealthKit sample's UUID. It stays the same for the life of the record, so deduplicate on it. A blood pressure reading and a food, which HealthKit keeps as several samples, carry the uuid of one of them (see the notes below); a sleep session and a menstruation period, which HealthKit has no record for, carry one derived from their first sample. Every sync, Sync Now included, sends the records added since the last one, up to each type's cap per sync (1000 records for heart rate, steps and total calories, 500 for heart rate variability and respiratory rate, 200 for the rest), but a backfill sends its range again and a delivery that iOS cut off is sent again from the retry queue, so a record can arrive more than once. HealthKit never edits a record in place: an app that edits one deletes it and saves a new one under a new `uuid`, and the old one is named in [`deleted_records`](#deletions).
+- `uuid`: the HealthKit sample's UUID. It stays the same for the life of the record, so deduplicate on it. A blood pressure reading and a food, which HealthKit keeps as several samples, carry the uuid of one of them (see the notes below); a sleep session and a menstruation period, which HealthKit has no record for, carry one derived from their first sample. A day of `activity_rings` has neither `uuid` nor `source`: it is known by its `date`. Every sync, Sync Now included, sends the records added since the last one, up to each type's cap per sync (1000 records for heart rate, steps and total calories, 500 for heart rate variability and respiratory rate, 200 for the rest), but a backfill sends its range again and a delivery that iOS cut off is sent again from the retry queue, so a record can arrive more than once. HealthKit never edits a record in place: an app that edits one deletes it and saves a new one under a new `uuid`, and the old one is named in [`deleted_records`](#deletions).
 - `source`: the name HealthKit gives the app or device that wrote the record (`HKSource.name`), not a package name as on Android. For data the iPhone or Watch records itself, this is the device's name, which often includes the owner's name.
 
-Numbers go out with the decimals their field needs, without the float noise of a unit conversion, rounded half up: 3 for `meters` and `liters`; 2 for `kilograms`, `calories`, `kcal`, `celsius`, `mmol_per_liter`, the nutrient amounts and the `distance_meters`, `active_calories` and `total_calories` of `daily_totals`; 1 for `percentage`, `systolic`, `diastolic`, `rate`, `heart_rate_variability_millis` and `vo2_ml_per_min_per_kg`. That is the Android app's MQTT precision, or more where a value entered in pounds, Fahrenheit, millilitres or millimetres would not survive it. Trailing zeros are dropped, so 97.0 arrives as `97`. Counts, beats per minute and durations are whole numbers.
+Numbers go out with the decimals their field needs, without the float noise of a unit conversion, rounded half up: 3 for `meters` and `liters`; 2 for `kilograms`, `calories`, `kcal`, `celsius`, `mmol_per_liter`, the nutrient amounts and the `distance_meters`, `active_calories` and `total_calories` of `daily_totals`; 1 for `percentage`, `systolic`, `diastolic`, `rate`, `heart_rate_variability_millis` and `vo2_ml_per_min_per_kg`. The keys only an iPhone sends follow the same rule: 3 for `meters_per_second`, 2 for `move_kcal` and `move_goal_kcal`, 1 for `minutes` and the `time_in_daylight_minutes` of `daily_totals`. That is the Android app's MQTT precision, or more where a value entered in pounds, Fahrenheit, millilitres or millimetres would not survive it. Trailing zeros are dropped, so 97.0 arrives as `97`. Counts, beats per minute and durations are whole numbers.
 
 ## What iOS sends
 
-The app has 28 data types. Menstruation sends two keys, so an iPhone can send 29 of the Android app's 34 record keys, with the same fields:
+The app has 37 data types. Menstruation sends two keys, so an iPhone can send 38 record keys. 30 of them are among the Android app's 41, with the same fields:
 
 | Key | Fields | Read from HealthKit |
 |---|---|---|
@@ -90,15 +90,35 @@ The app has 28 data types. Menstruation sends two keys, so an iPhone can send 29
 | `ovulation_test` | `result`, `time` | ovulation test result |
 | `cervical_mucus` | `appearance`, `sensation`, `time` | cervical mucus quality |
 | `sexual_activity` | `protection_used`, `time` | sexual activity |
+| `floors_climbed` | `floors`, `start_time`, `end_time` | flights climbed |
 
-The five Android keys an iPhone never sends:
+Eight keys only an iPhone sends, since Health Connect has no record that means the same. A receiver written for Android never sees them from an Android phone and can ignore them:
+
+| Key | Fields | Read from HealthKit |
+|---|---|---|
+| `activity_rings` | `date`, `move_kcal`, `move_goal_kcal`, `exercise_minutes`, `exercise_goal_minutes`, `stand_hours`, `stand_goal_hours` | the Activity rings, one record per day |
+| `time_in_daylight` | `minutes`, `start_time`, `end_time` | time in daylight |
+| `walking_speed` | `meters_per_second`, `start_time`, `end_time` | walking speed |
+| `walking_step_length` | `meters`, `start_time`, `end_time` | walking step length |
+| `walking_asymmetry` | `percentage`, `start_time`, `end_time` | walking asymmetry |
+| `walking_double_support` | `percentage`, `start_time`, `end_time` | double support time |
+| `walking_steadiness` | `percentage`, `classification`, `start_time`, `end_time` | walking steadiness |
+| `sleeping_wrist_temperature` | `celsius`, `start_time`, `end_time` | wrist temperature during sleep |
+
+The eleven Android keys an iPhone never sends:
 
 | Android key | Why not |
 |---|---|
 | `speed` | Not read yet |
+| `power` | Not read yet: Apple Health has cycling and running power |
+| `cycling_pedaling_cadence` | Not read yet |
+| `wheelchair_pushes` | Not read yet |
+| `steps_cadence` | Apple Health has no step cadence type |
+| `elevation_gained` | Apple Health has no elevation type of its own: it counts flights, which go out as `floors_climbed`, and keeps a climb only as a detail of a workout |
+| `planned_exercise` | Apple Health holds the workouts that were done, not the ones that are planned |
 | `bone_mass` | Apple Health has no bone mass type |
 | `body_water_mass` | Apple Health has no body water type |
-| `skin_temperature` | Apple Health stores the absolute sleeping wrist temperature, not the change against a baseline that `delta_celsius` carries |
+| `skin_temperature` | Apple Health stores the absolute sleeping wrist temperature, not the change against a baseline that `delta_celsius` carries. The temperature itself goes out as `sleeping_wrist_temperature` |
 | `basal_metabolic_rate` | Apple Health stores resting energy per interval, not a rate in kcal per day; it goes out as part of `total_calories` |
 
 A type with more new records than one sync may send (1000 for heart rate, steps and total calories, 500 for HRV and respiratory rate, 200 for the rest, as on Android) sends that many, and the next sync continues where this one stopped. Sync Now goes on by itself, as the Android app's sync does: up to 8 payloads in a row while a type is still behind, within 2 minutes. New records go in the order HealthKit saved them; the first week of a newly enabled type goes oldest first.
@@ -116,6 +136,21 @@ A type with more new records than one sync may send (1000 for heart rate, steps 
 - **Cervical mucus**: HealthKit records no sensation, so `sensation` is always `unknown`, the value Android sends when none was logged.
 - **Ovulation test**: `result` is `positive` (LH surge), `high` (estrogen surge), `negative`, `inconclusive` or `unknown`.
 - **Sexual activity**: `protection_used` is `protected` or `unprotected` when the writing app recorded it, and `unknown` otherwise.
+- **Activity rings**: one record per local day in the phone's time zone, with the day in `date` as `daily_totals` writes it, what each ring reached and its goal:
+
+  ```json
+  "activity_rings": [
+    { "date": "2026-02-05", "move_kcal": 412.3, "move_goal_kcal": 500,
+      "exercise_minutes": 34, "exercise_goal_minutes": 30, "stand_hours": 9, "stand_goal_hours": 12 }
+  ]
+  ```
+
+  The figures are Apple Health's own activity summary, so they match the Fitness app. A day is known by its `date` and has no `uuid`: the same day comes again whenever it changed, with the figures it has then, so replace what you hold for that date. A day goes out when a sample that fills a ring is saved (active energy, exercise minutes or a stand hour), and when one is deleted the sync sends today and the two days before as they are now; a day of rings is never named in `deleted_records`. `move_kcal` has decimals, the other figures are whole numbers. A goal is sent when Apple Health has one, and a ring with neither a goal nor any progress is left out: an iPhone without an Apple Watch has a Move ring only. A Watch set up for a child counts the Move ring in minutes, and sends `move_minutes` and `move_goal_minutes` instead of the two kcal fields. On a day the rings were paused (iOS 18 and later) the record also says `"paused": true`. The first sync sends the last 7 days, and a backfill every day its window touches, so a day cut by a window bound arrives twice with the same figures.
+- **Floors climbed**: Apple Health's flights climbed, about 3 meters of climb each, under the Android app's key and field. `floors` is a whole number.
+- **Time in daylight**: `minutes` an Apple Watch measured in daylight over the stretch from `start_time` to `end_time`.
+- **Walking speed, step length, asymmetry and double support**: what an iPhone carried in a pocket near the waist measures while you walk on flat ground, each over the stretch from `start_time` to `end_time`. Speed is in `meters_per_second` and step length in `meters`. `percentage` is 0 to 100: for asymmetry the share of the walk in which one foot stepped faster than the other, for double support the share with both feet on the ground. Android's `speed` is a different record, the speed during a workout, so walking speed has a key of its own.
+- **Walking steadiness**: `percentage` is Apple Health's score from 0 to 100, over the days from `start_time` to `end_time`, and `classification` the level Health names it by: `ok`, `low` or `very_low`.
+- **Wrist temperature during sleep**: the temperature an Apple Watch measured at the wrist over a night, in `celsius`, from `start_time` to `end_time`. It is the temperature itself; the Health app shows its change against your own baseline, which HealthKit does not give to apps.
 
 ## Daily totals
 
@@ -123,11 +158,12 @@ When an iPhone and a Watch both record steps, Apple Health holds each stretch tw
 
 ```json
 "daily_totals": [
-  { "date": "2026-02-05", "steps": 8421, "distance_meters": 6210.4, "active_calories": 412.0, "total_calories": 2231.5 }
+  { "date": "2026-02-05", "steps": 8421, "distance_meters": 6210.4, "active_calories": 412.0, "total_calories": 2231.5,
+    "floors_climbed": 14, "time_in_daylight_minutes": 73.6 }
 ]
 ```
 
-There is one entry per local day in the phone's time zone, for today and the two days before, and only for enabled types. A field is left out for a day without data rather than sent as 0. A payload that only names deletions carries none. `distance_meters` adds up every distance, as the `distance` records do. Where it differs from Android: `total_calories` is resting plus active energy and is only sent on days with resting energy. An iPhone without an Apple Watch usually records none.
+There is one entry per local day in the phone's time zone, for today and the two days before, and only for enabled types. A field is left out for a day without data rather than sent as 0. A payload that only names deletions carries none. `distance_meters` adds up every distance, as the `distance` records do. Where it differs from Android: `total_calories` is resting plus active energy and is only sent on days with resting energy. An iPhone without an Apple Watch usually records none. `floors_climbed` is the day's flights, a whole number, as the Android app sends it. `time_in_daylight_minutes` only comes from an iPhone, since Health Connect has no daylight.
 
 Use `daily_totals` for day totals and the raw records for detail. The setting **Daily totals in payload** under **More > Advanced** switches it off.
 
@@ -151,7 +187,7 @@ Where this differs from Android:
 - An active energy sample is part of both `active_calories` and `total_calories`, so its deletion is named under both when both are enabled.
 - A blood pressure reading is named by its systolic sample, and a food by the sample its `uuid` comes from. A diastolic value deleted on its own is not reported. An energy, protein, carbohydrate or fat value deleted from a food whose `uuid` comes from another sample is named under a `uuid` no record carries; ignore a `uuid` you do not have.
 - A sleep deletion names the stage (`stages[].uuid`), not the session. Drop that stage, or replace the sessions a newer payload covers.
-- `menstruation_period` never appears in `deleted_records`.
+- `menstruation_period` and `activity_rings` never appear in `deleted_records`. A day of rings that lost a sample is sent again instead.
 - Tracking starts with the first sync of a type after installing or updating the app. After a restore onto another iPhone, the enabled types are named once in `deletions_unavailable`.
 
 ## Data resolution

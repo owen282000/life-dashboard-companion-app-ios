@@ -56,6 +56,29 @@ final class DailyTotalsTests: XCTestCase {
         XCTAssertTrue(metric("distance_meters").identifiers.contains(.distanceCycling))
         XCTAssertEqual(metric("active_calories").identifiers, [.activeEnergyBurned])
         XCTAssertEqual(Set(metric("total_calories").identifiers), [.basalEnergyBurned, .activeEnergyBurned])
+        XCTAssertEqual(metric("floors_climbed").identifiers, [.flightsClimbed])
+        XCTAssertEqual(metric("time_in_daylight_minutes").identifiers, [.timeInDaylight])
+    }
+
+    func testFloorsAndDaylightGetADayTotal() throws {
+        let entries = DailyTotals.entries(days: ["2026-09-29", "2026-09-30"], sums: [
+            .flightsClimbed: ["2026-09-29": 11.6, "2026-09-30": 7],
+            .timeInDaylight: ["2026-09-30": 48.26]
+        ], metrics: [metric("floors_climbed"), metric("time_in_daylight_minutes")])
+        XCTAssertEqual(entries.count, 2)
+        XCTAssertEqual(entries[0]["floors_climbed"] as? Int, 12)
+        XCTAssertNil(entries[0]["time_in_daylight_minutes"], "a day without daylight samples has no field, not 0")
+        XCTAssertEqual(entries[1]["floors_climbed"] as? Int, 7)
+        XCTAssertEqual(entries[1]["time_in_daylight_minutes"] as? Double, 48.26)
+        let json = String(bytes: try XCTUnwrap(PayloadJSON.data([DailyTotals.payloadKey: entries])), encoding: .utf8)
+        XCTAssertTrue(json?.contains("\"floors_climbed\":7,\"time_in_daylight_minutes\":48.3") == true, json ?? "")
+    }
+
+    func testATotalOnlyGoesOutForAnEnabledType() {
+        XCTAssertEqual(metric("floors_climbed").type, .floorsClimbed)
+        XCTAssertEqual(metric("time_in_daylight_minutes").type, .timeInDaylight)
+        XCTAssertTrue(metric("floors_climbed").isInteger)
+        XCTAssertFalse(metric("time_in_daylight_minutes").isInteger)
     }
 
     // MARK: - Days

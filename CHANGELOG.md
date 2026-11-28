@@ -14,6 +14,22 @@ All notable changes to this project are documented in this file. The format is b
   sent while Active Calories is on, and `meters` only while Distance is on. A receiver that does
   not know the fields can ignore them. See
   [webhook.md](docs/webhook.md#per-type-notes).
+- **Activity rings.** A new type under **What to send > Activity** sends the Move, Exercise and
+  Stand rings of each day with their goals, as the Fitness app shows them, under the payload key
+  `activity_rings`: one record per day, sent again whenever the day changed. MQTT gets Move Ring
+  Today, Exercise Ring Today and Stand Ring Today, each with its goal as an attribute.
+- **Eight more data types**, each with its own switch and its own Health access: Flights Climbed
+  (`floors_climbed`, the Android app's key), Time in Daylight, Walking Speed, Walking Step
+  Length, Walking Asymmetry, Double Support Time, Walking Steadiness and Wrist Temperature
+  During Sleep. Like every type they follow deletions, wake the app in the background and can
+  be backfilled. The app now has 37 types that read 85 Apple Health types.
+- **Daily totals** carry `floors_climbed` and `time_in_daylight_minutes`, and MQTT gets Floors
+  Climbed Today and Time in Daylight Today, and a sensor with the latest value of each walking
+  type and of the sleeping wrist temperature.
+
+### Changed
+
+- The types above left the **Not available yet** lists.
 
 ## [1.14.0] - 2026-11-25
 

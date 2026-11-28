@@ -33,23 +33,29 @@ enum DailyTotals {
     /// Same bound as the Android app puts on every Health Connect call.
     static let queryTimeout: TimeInterval = 10
 
-    /// The Android schema closes an entry at these keys (`additionalProperties: false`), so a
-    /// new row below is only possible for a key the Android app sends too. A new type's total
-    /// is one row.
+    /// The Android schema closes an entry at its keys (`additionalProperties: false`), so a
+    /// new row below is only possible for a key that schema names. A new type's total is one
+    /// row.
     ///
     /// Where iOS differs: HealthKit has no total energy type, so `total_calories` is resting
     /// plus active energy and is only sent on days with resting energy, which an iPhone without
     /// a Watch usually does not record; active energy alone under the name total would read as
     /// a real figure some 1500 kcal too low. `distance_meters` adds up every HealthKit distance,
     /// walking, cycling, swimming and the rest, as Health Connect's distance covers them all.
+    /// `floors_climbed` is the Android app's field for the same count.
+    /// `time_in_daylight_minutes` is an iPhone's alone: Health Connect has no daylight.
     static let metrics: [DailyTotalMetric] = [
         DailyTotalMetric(field: "steps", type: .steps, unit: .count(), isInteger: true),
         DailyTotalMetric(field: "distance_meters", type: .distance, unit: .meter()),
         DailyTotalMetric(field: "active_calories", type: .activeCalories, unit: .kilocalorie()),
-        DailyTotalMetric(field: "total_calories", type: .totalCalories, unit: .kilocalorie(), requiredOnDay: .basalEnergyBurned)
+        DailyTotalMetric(field: "total_calories", type: .totalCalories, unit: .kilocalorie(), requiredOnDay: .basalEnergyBurned),
+        DailyTotalMetric(field: "floors_climbed", type: .floorsClimbed, unit: .count(), isInteger: true),
+        DailyTotalMetric(field: "time_in_daylight_minutes", type: .timeInDaylight, unit: .minute())
     ]
 
-    static let schemaFields: Set<String> = ["date", "steps", "distance_meters", "active_calories", "total_calories"]
+    static let schemaFields: Set<String> = [
+        "date", "steps", "distance_meters", "active_calories", "total_calories", "floors_climbed", "time_in_daylight_minutes"
+    ]
 
     /// Gregorian in the device's time zone. The user's own calendar can be Buddhist or Japanese,
     /// which would put year 2569 or 8 in the date and stop a receiver's day sensors for good.
