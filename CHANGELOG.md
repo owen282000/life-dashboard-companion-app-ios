@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- **Energy and distance per workout.** An `exercise` record now carries `kcal`, the active energy
+  the workout recorded, and `meters`, its distance: walking and running distance for a run or a
+  hike, cycling distance for a ride, swimming distance for a swim, and so on per activity. Both
+  are optional, and a workout without one, such as a strength session without a distance, has no
+  such field rather than a 0. The switches under **What to send** count here too: `kcal` is only
+  sent while Active Calories is on, and `meters` only while Distance is on. A receiver that does
+  not know the fields can ignore them. See
+  [webhook.md](docs/webhook.md#per-type-notes).
+
 ## [1.14.0] - 2026-11-25
 
 ### Added

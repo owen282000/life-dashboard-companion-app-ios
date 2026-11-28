@@ -10,7 +10,7 @@ Reads Apple Health (HealthKit) and sends it to your webhooks, the Home Assistant
 
 | Category | Types |
 |---|---|
-| Activity | Steps, Distance, Active Calories, Total Calories, Exercise Sessions |
+| Activity | Steps, Distance, Active Calories, Total Calories, Exercise Sessions (with each workout's active energy and distance, while Active Calories and Distance are on) |
 | Body | Weight, Height, Body Fat, Lean Body Mass |
 | Heart and vitals | Heart Rate, Resting Heart Rate, Heart Rate Variability, Blood Pressure, Oxygen Saturation, Respiratory Rate, Body Temperature, Basal Body Temperature, Blood Glucose, VO2 Max |
 | Sleep and mind | Sleep (sessions with stages), Mindfulness (sessions from apps that write them to Apple Health) |
