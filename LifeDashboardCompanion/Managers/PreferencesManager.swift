@@ -377,14 +377,15 @@ final class PreferencesManager: ObservableObject, @unchecked Sendable {
 
         if let data = defaults.data(forKey: Keys.healthEnabledDataTypes),
            let rawValues = try? JSONDecoder().decode([String].self, from: data) {
-            self.healthEnabledDataTypes = Set(rawValues.compactMap { HealthDataType(rawValue: $0) })
+            // A type this iOS does not have, from a backup of a newer iPhone, is not kept on.
+            self.healthEnabledDataTypes = Set(rawValues.compactMap { HealthDataType(rawValue: $0) }.filter(\.isAvailable))
         } else {
             self.healthEnabledDataTypes = []
         }
 
         if let data = defaults.data(forKey: Keys.healthCustomDataTypes),
            let rawValues = try? JSONDecoder().decode([String].self, from: data) {
-            self.healthCustomDataTypes = Set(rawValues.compactMap { HealthDataType(rawValue: $0) })
+            self.healthCustomDataTypes = Set(rawValues.compactMap { HealthDataType(rawValue: $0) }.filter(\.isAvailable))
         } else {
             self.healthCustomDataTypes = nil
         }

@@ -12,8 +12,11 @@ final class LDKitTests: XCTestCase {
 
     func testEveryHealthTypeHasOneCategory() {
         let types = LDTypeCategory.allCases.flatMap(\.types)
-        XCTAssertEqual(Set(types), Set(HealthDataType.allCases))
-        XCTAssertEqual(types.count, HealthDataType.allCases.count)
+        XCTAssertEqual(Set(types), Set(HealthDataType.available))
+        XCTAssertEqual(types.count, HealthDataType.available.count)
+        let onAnyIOS = LDTypeCategory.allCases.flatMap(\.allTypes)
+        XCTAssertEqual(Set(onAnyIOS), Set(HealthDataType.allCases))
+        XCTAssertEqual(onAnyIOS.count, HealthDataType.allCases.count)
     }
 
     /// Health, Logs, About, Health, Logs: Logs shows Logs, not About (P2-34).
@@ -174,7 +177,7 @@ final class LDKitTests: XCTestCase {
     @MainActor
     func testOnlyTheTwoPresetsCountAsAPreset() {
         XCTAssertTrue(WhatToSendSelection.isPreset(OnboardingView.essentials))
-        XCTAssertTrue(WhatToSendSelection.isPreset(Set(HealthDataType.allCases)))
+        XCTAssertTrue(WhatToSendSelection.isPreset(Set(HealthDataType.available)))
         XCTAssertFalse(WhatToSendSelection.isPreset([]))
         XCTAssertFalse(WhatToSendSelection.isPreset(OnboardingView.essentials.union([.hydration])))
     }
@@ -183,7 +186,7 @@ final class LDKitTests: XCTestCase {
         let names = (LDTypeCategory.allCases.flatMap(\.notAvailableYet) + LDNotAvailableGroup.allCases.flatMap(\.names))
             .map { String(localized: $0) }
         XCTAssertEqual(names.count, Set(names).count)
-        let built = Set(HealthDataType.allCases.map { String(localized: $0.displayName) })
+        let built = Set(HealthDataType.available.map { String(localized: $0.displayName) })
         XCTAssertTrue(built.isDisjoint(with: names))
     }
 

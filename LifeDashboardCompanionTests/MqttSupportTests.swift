@@ -437,6 +437,35 @@ final class MqttSupportTests: XCTestCase {
         XCTAssertEqual(wrist.attributes["measured_at"], "2026-09-30T05:00:00Z")
     }
 
+    // MARK: - Breathing disturbances
+
+    func testBreathingDisturbancesBecomeALatestValueSensor() throws {
+        let payload: [String: Any] = [
+            "breathing_disturbances": [
+                ["count": 9.4, "start_time": "2026-09-28T21:40:00Z", "end_time": "2026-09-29T05:10:00Z", "source": "Apple Watch"],
+                ["count": 6.237, "start_time": "2026-09-29T22:00:00Z", "end_time": "2026-09-30T05:30:00Z", "source": "Apple Watch"]
+            ]
+        ]
+        let sensors = MqttSupport.sensors(from: payload)
+        XCTAssertEqual(sensors.map(\.key), ["breathing_disturbances"])
+        XCTAssertTrue(MqttSupport.allSensorKeys.contains("breathing_disturbances"))
+        XCTAssertFalse(MqttSupport.daySensorKeys.contains("breathing_disturbances"))
+
+        let sensor = try XCTUnwrap(sensors.first)
+        XCTAssertEqual(sensor.name, "Breathing Disturbances")
+        XCTAssertEqual(sensor.state, "6.24")
+        XCTAssertEqual(sensor.unit, "events/h")
+        XCTAssertNil(sensor.deviceClass)
+        XCTAssertEqual(sensor.attributes, ["measured_at": "2026-09-30T05:30:00Z", "source": "Apple Watch"])
+    }
+
+    func testAQuietNightOfBreathingDisturbancesStillPublishesItsZero() throws {
+        let payload: [String: Any] = [
+            "breathing_disturbances": [["count": 0.0, "start_time": "2026-09-29T22:00:00Z", "end_time": "2026-09-30T05:30:00Z"]]
+        ]
+        XCTAssertEqual(MqttSupport.sensors(from: payload).first?.state, "0.00")
+    }
+
     /// Yesterday's entry is not today's total: shortly after midnight it would pass for one.
     func testNoEntryForTodayPublishesNoDaySensors() {
         XCTAssertEqual(MqttSupport.sensors(from: totals, today: "2026-10-01"), [])

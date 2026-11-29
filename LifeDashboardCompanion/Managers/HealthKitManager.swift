@@ -1134,6 +1134,12 @@ final class HealthKitManager: ObservableObject, @unchecked Sendable {
             return try await quantityRecords(
                 dataType, .appleSleepingWristTemperature, start, end, HealthRecordMapping.sleepingWristTemperatureFields
             )
+
+        case .breathingDisturbances:
+            guard #available(iOS 18.0, *) else { return nil }
+            return try await quantityRecords(
+                dataType, .appleSleepingBreathingDisturbances, start, end, HealthRecordMapping.breathingDisturbancesFields
+            )
         }
     }
 

@@ -22,10 +22,18 @@ All notable changes to this project are documented in this file. The format is b
   (`floors_climbed`, the Android app's key), Time in Daylight, Walking Speed, Walking Step
   Length, Walking Asymmetry, Double Support Time, Walking Steadiness and Wrist Temperature
   During Sleep. Like every type they follow deletions, wake the app in the background and can
-  be backfilled. The app now has 37 types that read 85 Apple Health types.
+  be backfilled.
 - **Daily totals** carry `floors_climbed` and `time_in_daylight_minutes`, and MQTT gets Floors
   Climbed Today and Time in Daylight Today, and a sensor with the latest value of each walking
   type and of the sleeping wrist temperature.
+- **Breathing Disturbances.** A new type under **What to send > Sleep and mind** sends the
+  breathing disturbances an Apple Watch estimates per night, under the payload key
+  `breathing_disturbances`, with the figure in `count` as Apple Health stores it: a rate in
+  events per hour of sleep, with two decimals. It needs iOS 18 and an Apple Watch Series 9
+  or later, Ultra 2 or later, or SE 3; on iOS 17 the type is not offered. It follows deletions, wakes the app in
+  the background, can be backfilled, and MQTT gets a Breathing Disturbances sensor with the
+  latest night. The app now has 38 types that read 86 Apple Health types. See
+  [webhook.md](docs/webhook.md#per-type-notes).
 
 ### Changed
 

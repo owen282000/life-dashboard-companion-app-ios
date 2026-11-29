@@ -16,6 +16,11 @@ enum LDTypeCategory: String, CaseIterable, Hashable {
     }
 
     var types: [HealthDataType] {
+        allTypes.filter(\.isAvailable)
+    }
+
+    /// The category's types on any iOS; `types` leaves out what this iOS does not have.
+    var allTypes: [HealthDataType] {
         switch self {
         case .activity:
             return [
@@ -30,7 +35,7 @@ enum LDTypeCategory: String, CaseIterable, Hashable {
                 .respiratoryRate, .bodyTemperature, .basalBodyTemperature, .bloodGlucose, .vo2Max
             ]
         case .sleepAndMind:
-            return [.sleep, .sleepingWristTemperature, .mindfulness, .timeInDaylight]
+            return [.sleep, .sleepingWristTemperature, .breathingDisturbances, .mindfulness, .timeInDaylight]
         case .foodAndDrink:
             return [.hydration, .nutrition]
         case .cycleTracking:
@@ -65,7 +70,10 @@ enum LDTypeCategory: String, CaseIterable, Hashable {
                 "Peak Expiratory Flow", "Inhaler Usage", "Number of Falls", "Electrodermal Activity"
             ]
         case .sleepAndMind:
-            return ["State of Mind", "Breathing Disturbances", "Sleep Apnea Events"]
+            // Breathing disturbances need iOS 18: on iOS 17 the name stays in this list.
+            let needsNewerIOS: [LocalizedStringResource] = HealthDataType.breathingDisturbances.isAvailable
+                ? [] : [HealthDataType.breathingDisturbances.displayName]
+            return ["State of Mind"] + needsNewerIOS + ["Sleep Apnea Events"]
         case .foodAndDrink:
             return ["Alcoholic Drinks"]
         case .cycleTracking:
@@ -80,7 +88,7 @@ enum LDTypeCategory: String, CaseIterable, Hashable {
     #if DEBUG
     /// A type added to HealthDataType without a category could not be switched on anywhere.
     static func assertCoversEveryType() {
-        let listed = allCases.flatMap(\.types)
+        let listed = allCases.flatMap(\.allTypes)
         assert(
             listed.count == Set(listed).count && Set(listed) == Set(HealthDataType.allCases),
             "Every HealthDataType must sit in exactly one LDTypeCategory"
@@ -148,7 +156,7 @@ enum WhatToSendSelection {
 
     /// The presets of What to send. Anything else is someone's own choice.
     static func isPreset(_ types: Set<HealthDataType>) -> Bool {
-        types == OnboardingView.essentials || types == Set(HealthDataType.allCases)
+        types == OnboardingView.essentials || types == Set(HealthDataType.available)
     }
 
     /// A preset replaces the selection, so a choice made by hand is kept to come back to.

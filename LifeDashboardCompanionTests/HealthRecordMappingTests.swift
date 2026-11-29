@@ -19,7 +19,7 @@ final class HealthRecordMappingTests: XCTestCase {
     /// Keys only an iPhone sends: Health Connect has no record that means the same.
     private let iosOnlyPayloadKeys: Set<String> = [
         "activity_rings", "time_in_daylight", "walking_speed", "walking_step_length", "walking_asymmetry",
-        "walking_double_support", "walking_steadiness", "sleeping_wrist_temperature"
+        "walking_double_support", "walking_steadiness", "sleeping_wrist_temperature", "breathing_disturbances"
     ]
 
     private func intervalSample(_ identifier: HKQuantityTypeIdentifier, _ quantity: HKQuantity, minutes: Double = 10) -> HKQuantitySample {
@@ -50,7 +50,8 @@ final class HealthRecordMappingTests: XCTestCase {
         XCTAssertEqual(HealthDataType.cervicalMucus.rawValue, "CERVICAL_MUCUS")
         XCTAssertEqual(HealthDataType.sexualActivity.rawValue, "SEXUAL_ACTIVITY")
         XCTAssertEqual(HealthDataType.floorsClimbed.rawValue, "FLOORS_CLIMBED")
-        XCTAssertEqual(HealthDataType.allCases.count, 37)
+        XCTAssertEqual(HealthDataType.breathingDisturbances.rawValue, "BREATHING_DISTURBANCES")
+        XCTAssertEqual(HealthDataType.allCases.count, 38)
     }
 
     func testEveryTypeDecodesFromItsStoredName() {
@@ -164,6 +165,61 @@ final class HealthRecordMappingTests: XCTestCase {
         XCTAssertEqual(fields["end_time"] as? String, "2026-01-01T15:00:00Z")
         let json = String(bytes: try XCTUnwrap(PayloadJSON.data(["sleeping_wrist_temperature": [fields]])), encoding: .utf8)
         XCTAssertTrue(json?.contains("\"celsius\":35.7,") == true, json ?? "")
+    }
+
+    // MARK: - Breathing disturbances
+
+    func testBreathingDisturbancesReadOneSampleTypeOnAnIOSThatHasIt() throws {
+        guard #available(iOS 18.0, *) else {
+            XCTAssertFalse(HealthDataType.breathingDisturbances.isAvailable)
+            XCTAssertEqual(HealthDataType.breathingDisturbances.hkSampleTypes, [])
+            XCTAssertFalse(HealthDataType.available.contains(.breathingDisturbances))
+            XCTAssertFalse(LDTypeCategory.sleepAndMind.types.contains(.breathingDisturbances))
+            return
+        }
+        let type = HealthDataType.breathingDisturbances
+        let sampleType = HKQuantityType(.appleSleepingBreathingDisturbances)
+        XCTAssertTrue(type.isAvailable)
+        XCTAssertEqual(HealthDataType.available, HealthDataType.allCases)
+        XCTAssertEqual(type.hkSampleTypes, [sampleType])
+        XCTAssertEqual(type.hkReadTypes, [sampleType])
+        XCTAssertEqual(type.deletionSampleTypes, [sampleType])
+        XCTAssertEqual(type.countedPayloadKey, "breathing_disturbances")
+        XCTAssertEqual(type.deletionPayloadKey, "breathing_disturbances")
+        XCTAssertFalse(type.isDaySummary)
+        XCTAssertEqual(SyncLimits.maxRecordsPerSync(for: type), 200)
+        XCTAssertTrue(sampleType.is(compatibleWith: .count()))
+        let sleep = LDTypeCategory.sleepAndMind.types
+        XCTAssertEqual(sleep.firstIndex(of: type), sleep.firstIndex(of: .sleepingWristTemperature).map { $0 + 1 })
+    }
+
+    func testBreathingDisturbancesAreSentAsStoredWithTwoDecimalsOverTheNight() throws {
+        guard #available(iOS 18.0, *) else { throw XCTSkip("Breathing disturbances need iOS 18") }
+        let sample = intervalSample(.appleSleepingBreathingDisturbances, HKQuantity(unit: .count(), doubleValue: 6.2371), minutes: 450)
+        let fields = HealthRecordMapping.breathingDisturbancesFields(sample)
+        XCTAssertEqual(Set(fields.keys), ["count", "start_time", "end_time"])
+        XCTAssertEqual(fields["count"] as? Double, 6.24)
+        XCTAssertEqual(fields["start_time"] as? String, "2026-01-01T08:00:00Z")
+        XCTAssertEqual(fields["end_time"] as? String, "2026-01-01T15:30:00Z")
+
+        let record = HealthRecordMapping.record(fields, from: sample)
+        XCTAssertEqual(Set(record.keys), ["count", "start_time", "end_time", "uuid", "source"])
+        XCTAssertEqual(record["uuid"] as? String, sample.uuid.uuidString)
+
+        let json = String(bytes: try XCTUnwrap(PayloadJSON.data(["breathing_disturbances": [fields]])), encoding: .utf8)
+        XCTAssertTrue(json?.contains("\"count\":6.24,") == true, json ?? "")
+    }
+
+    func testBreathingDisturbancesKeepAQuietNightAndRoundHalfUp() throws {
+        guard #available(iOS 18.0, *) else { throw XCTSkip("Breathing disturbances need iOS 18") }
+        let expected: [(Double, Double)] = [(0, 0), (0.005, 0.01), (3, 3), (11.994, 11.99), (24.126, 24.13)]
+        for (stored, sent) in expected {
+            let sample = intervalSample(.appleSleepingBreathingDisturbances, HKQuantity(unit: .count(), doubleValue: stored), minutes: 400)
+            XCTAssertEqual(HealthRecordMapping.breathingDisturbancesFields(sample)["count"] as? Double, sent, "\(stored)")
+        }
+        // Steps keep their whole `count`: the two decimals belong to this key alone.
+        let steps = HealthRecordMapping.stepsFields(intervalSample(.stepCount, HKQuantity(unit: .count(), doubleValue: 412.6)))
+        XCTAssertEqual(steps["count"] as? Int, 413)
     }
 
     func testNewTypesReadExactlyOneSampleType() {

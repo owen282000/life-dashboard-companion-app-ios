@@ -336,7 +336,7 @@ struct HomeScreen: View {
 
     private var whatToSendSummary: Text {
         let count = prefs.healthEnabledDataTypes.count
-        return count == 0 ? Text("None yet") : Text("\(count) of \(HealthDataType.allCases.count) types")
+        return count == 0 ? Text("None yet") : Text("\(count) of \(HealthDataType.available.count) types")
     }
 
     private var whenToSendSummary: Text {
