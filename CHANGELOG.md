@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [1.15.0] - 2026-11-29
+
 ### Added
 
 - **Energy and distance per workout.** An `exercise` record now carries `kcal`, the active energy
@@ -518,7 +520,8 @@ All notable changes to this project are documented in this file. The format is b
 - Offline queue with retries and exponential backoff
 - Webhook logs with CSV/JSON export and payload preview
 
-[Unreleased]: https://github.com/owen282000/life-dashboard-companion-app-ios/compare/1.14.0...HEAD
+[Unreleased]: https://github.com/owen282000/life-dashboard-companion-app-ios/compare/1.15.0...HEAD
+[1.15.0]: https://github.com/owen282000/life-dashboard-companion-app-ios/compare/1.14.0...1.15.0
 [1.14.0]: https://github.com/owen282000/life-dashboard-companion-app-ios/compare/1.13.0...1.14.0
 [1.13.0]: https://github.com/owen282000/life-dashboard-companion-app-ios/compare/1.12.0...1.13.0
 [1.12.0]: https://github.com/owen282000/life-dashboard-companion-app-ios/compare/1.11.1...1.12.0
