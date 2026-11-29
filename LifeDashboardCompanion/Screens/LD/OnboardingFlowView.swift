@@ -339,7 +339,7 @@ struct OnboardingFlowView: View {
         if enabled == OnboardingView.essentials {
             return Text("\(enabled.count) essentials")
         }
-        return Text("\(enabled.count) of \(HealthDataType.allCases.count) selected")
+        return Text("\(enabled.count) of \(HealthDataType.available.count) selected")
     }
 
     private func firstSyncSummary(_ outcome: SyncOutcome) -> Text {
@@ -405,7 +405,7 @@ struct OnboardingFlowView: View {
         typeChoice = choice
         switch choice {
         case .essentials: prefs.healthEnabledDataTypes = OnboardingView.essentials
-        case .all: prefs.healthEnabledDataTypes = Set(HealthDataType.allCases)
+        case .all: prefs.healthEnabledDataTypes = Set(HealthDataType.available)
         case .later: prefs.healthEnabledDataTypes = []
         }
         firstSync = nil

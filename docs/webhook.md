@@ -53,11 +53,11 @@ Every record carries:
 - `uuid`: the HealthKit sample's UUID. It stays the same for the life of the record, so deduplicate on it. A blood pressure reading and a food, which HealthKit keeps as several samples, carry the uuid of one of them (see the notes below); a sleep session and a menstruation period, which HealthKit has no record for, carry one derived from their first sample. A day of `activity_rings` has neither `uuid` nor `source`: it is known by its `date`. Every sync, Sync Now included, sends the records added since the last one, up to each type's cap per sync (1000 records for heart rate, steps and total calories, 500 for heart rate variability and respiratory rate, 200 for the rest), but a backfill sends its range again and a delivery that iOS cut off is sent again from the retry queue, so a record can arrive more than once. HealthKit never edits a record in place: an app that edits one deletes it and saves a new one under a new `uuid`, and the old one is named in [`deleted_records`](#deletions).
 - `source`: the name HealthKit gives the app or device that wrote the record (`HKSource.name`), not a package name as on Android. For data the iPhone or Watch records itself, this is the device's name, which often includes the owner's name.
 
-Numbers go out with the decimals their field needs, without the float noise of a unit conversion, rounded half up: 3 for `meters` and `liters`; 2 for `kilograms`, `calories`, `kcal`, `celsius`, `mmol_per_liter`, the nutrient amounts and the `distance_meters`, `active_calories` and `total_calories` of `daily_totals`; 1 for `percentage`, `systolic`, `diastolic`, `rate`, `heart_rate_variability_millis` and `vo2_ml_per_min_per_kg`. The keys only an iPhone sends follow the same rule: 3 for `meters_per_second`, 2 for `move_kcal` and `move_goal_kcal`, 1 for `minutes` and the `time_in_daylight_minutes` of `daily_totals`. That is the Android app's MQTT precision, or more where a value entered in pounds, Fahrenheit, millilitres or millimetres would not survive it. Trailing zeros are dropped, so 97.0 arrives as `97`. Counts, beats per minute and durations are whole numbers.
+Numbers go out with the decimals their field needs, without the float noise of a unit conversion, rounded half up: 3 for `meters` and `liters`; 2 for `kilograms`, `calories`, `kcal`, `celsius`, `mmol_per_liter`, the nutrient amounts and the `distance_meters`, `active_calories` and `total_calories` of `daily_totals`; 1 for `percentage`, `systolic`, `diastolic`, `rate`, `heart_rate_variability_millis` and `vo2_ml_per_min_per_kg`. The keys only an iPhone sends follow the same rule: 3 for `meters_per_second`, 2 for `move_kcal` and `move_goal_kcal`, 1 for `minutes` and the `time_in_daylight_minutes` of `daily_totals`, and 2 for the `count` of `breathing_disturbances`. That is the Android app's MQTT precision, or more where a value entered in pounds, Fahrenheit, millilitres or millimetres would not survive it. Trailing zeros are dropped, so 97.0 arrives as `97`. Counts, beats per minute and durations are whole numbers; the `count` of `breathing_disturbances` is the one count with decimals, since it is a rate (see [Per-type notes](#per-type-notes)).
 
 ## What iOS sends
 
-The app has 37 data types. Menstruation sends two keys, so an iPhone can send 38 record keys. 30 of them are among the Android app's 41, with the same fields:
+The app has 38 data types, 37 on iOS 17. Menstruation sends two keys, so an iPhone can send 39 record keys. 30 of them are among the Android app's 41, with the same fields:
 
 | Key | Fields | Read from HealthKit |
 |---|---|---|
@@ -92,7 +92,7 @@ The app has 37 data types. Menstruation sends two keys, so an iPhone can send 38
 | `sexual_activity` | `protection_used`, `time` | sexual activity |
 | `floors_climbed` | `floors`, `start_time`, `end_time` | flights climbed |
 
-Eight keys only an iPhone sends, since Health Connect has no record that means the same. A receiver written for Android never sees them from an Android phone and can ignore them:
+Nine keys only an iPhone sends, since Health Connect has no record that means the same. A receiver written for Android never sees them from an Android phone and can ignore them:
 
 | Key | Fields | Read from HealthKit |
 |---|---|---|
@@ -104,6 +104,7 @@ Eight keys only an iPhone sends, since Health Connect has no record that means t
 | `walking_double_support` | `percentage`, `start_time`, `end_time` | double support time |
 | `walking_steadiness` | `percentage`, `classification`, `start_time`, `end_time` | walking steadiness |
 | `sleeping_wrist_temperature` | `celsius`, `start_time`, `end_time` | wrist temperature during sleep |
+| `breathing_disturbances` | `count`, `start_time`, `end_time` | breathing disturbances per hour of sleep, on iOS 18 and later |
 
 The eleven Android keys an iPhone never sends:
 
@@ -151,6 +152,16 @@ A type with more new records than one sync may send (1000 for heart rate, steps 
 - **Walking speed, step length, asymmetry and double support**: what an iPhone carried in a pocket near the waist measures while you walk on flat ground, each over the stretch from `start_time` to `end_time`. Speed is in `meters_per_second` and step length in `meters`. `percentage` is 0 to 100: for asymmetry the share of the walk in which one foot stepped faster than the other, for double support the share with both feet on the ground. Android's `speed` is a different record, the speed during a workout, so walking speed has a key of its own.
 - **Walking steadiness**: `percentage` is Apple Health's score from 0 to 100, over the days from `start_time` to `end_time`, and `classification` the level Health names it by: `ok`, `low` or `very_low`.
 - **Wrist temperature during sleep**: the temperature an Apple Watch measured at the wrist over a night, in `celsius`, from `start_time` to `end_time`. It is the temperature itself; the Health app shows its change against your own baseline, which HealthKit does not give to apps.
+- **Breathing disturbances**: the figure an Apple Watch estimates for a night's sleep, one record per night from `start_time` to `end_time`:
+
+  ```json
+  "breathing_disturbances": [
+    { "count": 6.24, "start_time": "2026-02-04T22:10:00Z", "end_time": "2026-02-05T05:40:00Z",
+      "uuid": "5B0C6E0E-3D1B-4D53-9C55-0F4D2B7C9A11", "source": "Owen's Apple Watch" }
+  ]
+  ```
+
+  `count` is the number of breathing disturbances per hour of sleep, as HealthKit stores it: in its unit count, with 2 decimals. Despite the name it is not a number of events in the night: Apple describes the figure as a continuous value in events per hour, the interruptions in breathing the Watch's accelerometer picked up, which is why a night reads 6.24 and not a whole number. A night without any is sent as `0`. Health shows the same figure and calls a night Not Elevated or Elevated; that label is not in the payload. It is an estimate from wrist movement, not a diagnosis and not the apnea-hypopnea index of a sleep study. The type exists from iOS 18 on and is written by an Apple Watch Series 9 or later, Ultra 2 or later, or SE 3, on watchOS 11 or later, while it tracks sleep. On iOS 17 the app has no switch for it and the key is never sent.
 
 ## Daily totals
 

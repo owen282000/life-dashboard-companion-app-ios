@@ -23,7 +23,7 @@ struct WhatToSendScreen: View {
     var body: some View {
         let enabled = prefs.healthEnabledDataTypes
         LDScreen {
-            LDHeading(Text("\(enabled.count) of \(HealthDataType.allCases.count) types."))
+            LDHeading(Text("\(enabled.count) of \(HealthDataType.available.count) types."))
             LDSectionLabel("Start from")
             presets(enabled)
             LDSectionLabel("By category")
@@ -53,7 +53,7 @@ struct WhatToSendScreen: View {
 
     @ViewBuilder
     private func presets(_ enabled: Set<HealthDataType>) -> some View {
-        let everything = Set(HealthDataType.allCases)
+        let everything = Set(HealthDataType.available)
         LDChips {
             LDChip("Essentials", isSelected: enabled == OnboardingView.essentials) {
                 applyPreset(OnboardingView.essentials)

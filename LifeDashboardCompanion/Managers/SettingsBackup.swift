@@ -365,8 +365,8 @@ enum SettingsBackup {
         types.flatMap { androidNames[$0] ?? [$0.rawValue] }.sorted()
     }
 
-    /// The types behind the names, and how many names this build does not know (dropped, as on
-    /// Android, so a file from a newer version still imports).
+    /// The types behind the names, and how many names this build does not know or this iOS
+    /// does not have (dropped, as on Android, so a file from a newer version still imports).
     static func dataTypes(from names: [String]) -> (types: Set<HealthDataType>, unknown: Int) {
         var aliases: [String: HealthDataType] = ["MENSTRUATION": .menstruation]
         for (type, names) in androidNames {
@@ -375,7 +375,7 @@ enum SettingsBackup {
         var types = Set<HealthDataType>()
         var unknown = Set<String>()
         for name in names {
-            if let type = HealthDataType(rawValue: name) ?? aliases[name] {
+            if let type = HealthDataType(rawValue: name) ?? aliases[name], type.isAvailable {
                 types.insert(type)
             } else {
                 unknown.insert(name)

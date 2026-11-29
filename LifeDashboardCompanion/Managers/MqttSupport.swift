@@ -234,7 +234,9 @@ enum MqttSupport {
         Mapping(payloadKey: "walking_steadiness", sensorKey: "walking_steadiness", name: "Walking Steadiness",
                 valueField: "percentage", timeField: "end_time", unit: "%", deviceClass: nil, decimals: 1),
         Mapping(payloadKey: "sleeping_wrist_temperature", sensorKey: "sleeping_wrist_temperature", name: "Sleeping Wrist Temperature",
-                valueField: "celsius", timeField: "end_time", unit: "°C", deviceClass: "temperature", decimals: 2)
+                valueField: "celsius", timeField: "end_time", unit: "°C", deviceClass: "temperature", decimals: 2),
+        Mapping(payloadKey: "breathing_disturbances", sensorKey: "breathing_disturbances", name: "Breathing Disturbances",
+                valueField: "count", timeField: "end_time", unit: "events/h", deviceClass: nil, decimals: 2)
     ]
 
     /// Android sends a blood pressure value as Kotlin writes the double, 121.0; one decimal is

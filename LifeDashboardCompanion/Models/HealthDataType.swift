@@ -39,8 +39,22 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable {
     case walkingDoubleSupport = "WALKING_DOUBLE_SUPPORT"
     case walkingSteadiness = "WALKING_STEADINESS"
     case sleepingWristTemperature = "SLEEPING_WRIST_TEMPERATURE"
+    case breathingDisturbances = "BREATHING_DISTURBANCES"
 
     var id: String { rawValue }
+
+    /// Whether this iOS has the type in Health. Breathing disturbances came with iOS 18; on
+    /// iOS 17 the type reads nothing and has no switch.
+    var isAvailable: Bool {
+        guard self == .breathingDisturbances else { return true }
+        if #available(iOS 18.0, *) { return true }
+        return false
+    }
+
+    /// The types this iOS has: what can be switched on, and what the counts on screen count.
+    static var available: [HealthDataType] {
+        allCases.filter(\.isAvailable)
+    }
 
     /// Apple's own name for the type in the Health app, in the phone's language.
     var displayName: LocalizedStringResource {
@@ -82,6 +96,7 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable {
         case .walkingDoubleSupport: return "Double Support Time"
         case .walkingSteadiness: return "Walking Steadiness"
         case .sleepingWristTemperature: return "Wrist Temperature During Sleep"
+        case .breathingDisturbances: return "Breathing Disturbances"
         }
     }
 
@@ -124,6 +139,7 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable {
         case .walkingDoubleSupport: return "shoeprints.fill"
         case .walkingSteadiness: return "figure.walk.motion"
         case .sleepingWristTemperature: return "applewatch"
+        case .breathingDisturbances: return "lungs.fill"
         }
     }
 
@@ -205,6 +221,9 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable {
             return [HKQuantityType(.appleWalkingSteadiness)]
         case .sleepingWristTemperature:
             return [HKQuantityType(.appleSleepingWristTemperature)]
+        case .breathingDisturbances:
+            if #available(iOS 18.0, *) { return [HKQuantityType(.appleSleepingBreathingDisturbances)] }
+            return []
         }
     }
 
@@ -271,6 +290,7 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable {
         case .walkingDoubleSupport: return "walking_double_support"
         case .walkingSteadiness: return "walking_steadiness"
         case .sleepingWristTemperature: return "sleeping_wrist_temperature"
+        case .breathingDisturbances: return "breathing_disturbances"
         }
     }
 
@@ -304,7 +324,7 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable {
              .heartRateVariability, .vo2Max, .menstruation, .basalBodyTemperature,
              .intermenstrualBleeding, .ovulationTest, .cervicalMucus, .sexualActivity,
              .floorsClimbed, .timeInDaylight, .walkingSpeed, .walkingStepLength, .walkingAsymmetry,
-             .walkingDoubleSupport, .walkingSteadiness, .sleepingWristTemperature:
+             .walkingDoubleSupport, .walkingSteadiness, .sleepingWristTemperature, .breathingDisturbances:
             return hkSampleTypes
         }
     }
@@ -350,6 +370,7 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable {
         case .walkingDoubleSupport: return "walking_double_support"
         case .walkingSteadiness: return "walking_steadiness"
         case .sleepingWristTemperature: return "sleeping_wrist_temperature"
+        case .breathingDisturbances: return "breathing_disturbances"
         }
     }
 }
@@ -589,6 +610,15 @@ enum HealthRecordMapping {
     /// it: the temperature itself, not its change against the wearer's baseline.
     static func sleepingWristTemperatureFields(_ sample: HKQuantitySample) -> [String: Any] {
         interval(["celsius": sample.quantity.doubleValue(for: .degreeCelsius())], sample)
+    }
+
+    /// The breathing disturbances an Apple Watch estimated over a night's sleep, as Health
+    /// stores the figure: in HealthKit's unit count, although it is a rate, the disturbances
+    /// per hour of sleep. Two decimals, set here because `count` is a whole number elsewhere.
+    static func breathingDisturbancesFields(_ sample: HKQuantitySample) -> [String: Any] {
+        let stored = sample.quantity.doubleValue(for: .count())
+        let count = PayloadJSON.decimal(stored, decimals: 2).flatMap { Double(NSDecimalNumber(decimal: $0).stringValue) }
+        return interval(["count": count ?? stored], sample)
     }
 
     /// `fields` with the stretch of time the sample covers.
