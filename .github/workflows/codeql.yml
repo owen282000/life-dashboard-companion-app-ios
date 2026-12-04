@@ -41,6 +41,8 @@ jobs:
           languages: swift
           build-mode: manual
 
+      # arm64 only: without a destination xcodebuild also compiles for x86_64, and CodeQL
+      # would follow every file twice for the same code.
       - name: Build app for analysis
         run: |
           xcodebuild \
@@ -48,6 +50,7 @@ jobs:
             -target LifeDashboardCompanion \
             -sdk iphonesimulator \
             -configuration Debug \
+            -arch arm64 ONLY_ACTIVE_ARCH=YES \
             CODE_SIGNING_ALLOWED=NO \
             build
 

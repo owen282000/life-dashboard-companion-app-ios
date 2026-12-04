@@ -64,14 +64,17 @@ actor Latch {
     }
 }
 
-/// Lets other tasks run until `condition` holds, or fails the wait after a generous number of
-/// turns. Used to reach a known state (a timer armed, a run started) before the test moves on.
+/// Lets other tasks run until `condition` holds, or fails the wait after five seconds. Used to
+/// reach a known state (a timer armed, a run started) before the test moves on. A deadline on
+/// the clock rather than a number of turns: on a busy CI runner ten thousand turns can pass
+/// before another task gets the processor at all.
 func settle(_ condition: @escaping @Sendable () async -> Bool) async -> Bool {
-    for _ in 0..<10_000 {
+    let deadline = ContinuousClock.now + .seconds(5)
+    while ContinuousClock.now < deadline {
         if await condition() { return true }
         await Task.yield()
     }
-    return false
+    return await condition()
 }
 
 /// Secrets in memory, so the tests never touch the Keychain of the host app.
