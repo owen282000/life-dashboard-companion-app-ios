@@ -565,7 +565,7 @@ final class HealthKitManager: ObservableObject, @unchecked Sendable {
                 guard samples.count < limit else { throw SessionReadTooLarge() }
                 // As the flow reader does: a day logged as no flow is not part of a period.
                 let days = samples.compactMap { $0 as? HKCategorySample }
-                    .filter { Self.menstrualFlow($0) != nil }
+                    .filter { HealthRecordMapping.menstrualFlow($0) != nil }
                     .map { FlowSample(start: $0.startDate, end: $0.endDate, uuid: $0.uuid.uuidString, source: $0.sourceRevision.source.name) }
                 let holding = IncrementalRead.periods(MenstruationPeriodBuilder.periods(from: days), holding: added)
                 if !holding.isEmpty { periods = IncrementalRead.merge(periods, [("menstruation_period", holding)]) }
@@ -740,13 +740,7 @@ final class HealthKitManager: ObservableObject, @unchecked Sendable {
         let limit = SyncLimits.maxRecordsPerSync(for: dataType)
         switch dataType {
         case .steps:
-            let records = try await readQuantitySamples(
-                type: HKQuantityType(.stepCount),
-                start: start, end: end,
-                limit: limit
-            )
-            let mapped = records.map { record(HealthRecordMapping.stepsFields($0), from: $0) }
-            return mapped.isEmpty ? nil : [("steps", mapped)]
+            return try await quantityRecords(dataType, .stepCount, start, end)
 
         case .distance:
             let samples = try await HealthKitManager.eachAnswered(HealthDataType.distanceIdentifiers) { identifier in
@@ -758,29 +752,10 @@ final class HealthKitManager: ObservableObject, @unchecked Sendable {
             }.flatMap { $0 }
             let records = SyncLimits.capOldestFirst(samples, limit: limit, timeOf: { $0.startDate })
                 .sorted { $0.startDate < $1.startDate }
-            let mapped = records.map { sample -> [String: Any] in
-                record([
-                    "meters": sample.quantity.doubleValue(for: .meter()),
-                    "start_time": sample.startDate.iso8601String,
-                    "end_time": sample.endDate.iso8601String
-                ], from: sample)
-            }
-            return mapped.isEmpty ? nil : [("distance", mapped)]
+            return sampleRecords(dataType, records)
 
         case .activeCalories:
-            let records = try await readQuantitySamples(
-                type: HKQuantityType(.activeEnergyBurned),
-                start: start, end: end,
-                limit: limit
-            )
-            let mapped = records.map { sample -> [String: Any] in
-                record([
-                    "calories": sample.quantity.doubleValue(for: .kilocalorie()),
-                    "start_time": sample.startDate.iso8601String,
-                    "end_time": sample.endDate.iso8601String
-                ], from: sample)
-            }
-            return mapped.isEmpty ? nil : [("active_calories", mapped)]
+            return try await quantityRecords(dataType, .activeEnergyBurned, start, end)
 
         case .totalCalories:
             async let activeRecords = readQuantitySamples(
@@ -798,74 +773,22 @@ final class HealthKitManager: ObservableObject, @unchecked Sendable {
                 limit: limit,
                 timeOf: { $0.startDate }
             )
-            let mapped = combined.map { sample -> [String: Any] in
-                record([
-                    "calories": sample.quantity.doubleValue(for: .kilocalorie()),
-                    "start_time": sample.startDate.iso8601String,
-                    "end_time": sample.endDate.iso8601String
-                ], from: sample)
-            }
-            return mapped.isEmpty ? nil : [("total_calories", mapped)]
+            return sampleRecords(dataType, combined)
 
         case .weight:
-            let records = try await readQuantitySamples(
-                type: HKQuantityType(.bodyMass),
-                start: start, end: end,
-                limit: limit
-            )
-            let mapped = records.map { sample -> [String: Any] in
-                record([
-                    "kilograms": sample.quantity.doubleValue(for: .gramUnit(with: .kilo)),
-                    "time": sample.startDate.iso8601String
-                ], from: sample)
-            }
-            return mapped.isEmpty ? nil : [("weight", mapped)]
+            return try await quantityRecords(dataType, .bodyMass, start, end)
 
         case .height:
-            let records = try await readQuantitySamples(
-                type: HKQuantityType(.height),
-                start: start, end: end,
-                limit: limit
-            )
-            let mapped = records.map { sample -> [String: Any] in
-                record([
-                    "meters": sample.quantity.doubleValue(for: .meter()),
-                    "time": sample.startDate.iso8601String
-                ], from: sample)
-            }
-            return mapped.isEmpty ? nil : [("height", mapped)]
+            return try await quantityRecords(dataType, .height, start, end)
 
         case .heartRate:
-            let records = try await readQuantitySamples(
-                type: HKQuantityType(.heartRate),
-                start: start, end: end,
-                limit: limit
-            )
-            let mapped = records.map { record(HealthRecordMapping.heartRateFields($0), from: $0) }
-            return mapped.isEmpty ? nil : [("heart_rate", mapped)]
+            return try await quantityRecords(dataType, .heartRate, start, end)
 
         case .restingHeartRate:
-            let records = try await readQuantitySamples(
-                type: HKQuantityType(.restingHeartRate),
-                start: start, end: end,
-                limit: limit
-            )
-            let mapped = records.map { record(HealthRecordMapping.heartRateFields($0), from: $0) }
-            return mapped.isEmpty ? nil : [("resting_heart_rate", mapped)]
+            return try await quantityRecords(dataType, .restingHeartRate, start, end)
 
         case .heartRateVariability:
-            let records = try await readQuantitySamples(
-                type: HKQuantityType(.heartRateVariabilitySDNN),
-                start: start, end: end,
-                limit: limit
-            )
-            let mapped = records.map { sample -> [String: Any] in
-                record([
-                    "heart_rate_variability_millis": sample.quantity.doubleValue(for: .secondUnit(with: .milli)),
-                    "time": sample.startDate.iso8601String
-                ], from: sample)
-            }
-            return mapped.isEmpty ? nil : [("heart_rate_variability", mapped)]
+            return try await quantityRecords(dataType, .heartRateVariabilitySDNN, start, end)
 
         case .bloodPressure:
             // The lone values are read a pairing tolerance past the window, so a slice that ends
@@ -891,90 +814,22 @@ final class HealthKitManager: ObservableObject, @unchecked Sendable {
             return mapped.isEmpty ? nil : [("blood_pressure", mapped)]
 
         case .bloodGlucose:
-            let records = try await readQuantitySamples(
-                type: HKQuantityType(.bloodGlucose),
-                start: start, end: end,
-                limit: limit
-            )
-            let mapped = records.map { sample -> [String: Any] in
-                record([
-                    "mmol_per_liter": sample.quantity.doubleValue(
-                        for: HKUnit.moleUnit(with: .milli, molarMass: HKUnitMolarMassBloodGlucose).unitDivided(by: .liter())
-                    ),
-                    "time": sample.startDate.iso8601String
-                ], from: sample)
-            }
-            return mapped.isEmpty ? nil : [("blood_glucose", mapped)]
+            return try await quantityRecords(dataType, .bloodGlucose, start, end)
 
         case .oxygenSaturation:
-            let records = try await readQuantitySamples(
-                type: HKQuantityType(.oxygenSaturation),
-                start: start, end: end,
-                limit: limit
-            )
-            let mapped = records.map { sample -> [String: Any] in
-                record([
-                    "percentage": sample.quantity.doubleValue(for: .percent()) * 100,
-                    "time": sample.startDate.iso8601String
-                ], from: sample)
-            }
-            return mapped.isEmpty ? nil : [("oxygen_saturation", mapped)]
+            return try await quantityRecords(dataType, .oxygenSaturation, start, end)
 
         case .bodyTemperature:
-            let records = try await readQuantitySamples(
-                type: HKQuantityType(.bodyTemperature),
-                start: start, end: end,
-                limit: limit
-            )
-            let mapped = records.map { sample -> [String: Any] in
-                record([
-                    "celsius": sample.quantity.doubleValue(for: .degreeCelsius()),
-                    "time": sample.startDate.iso8601String
-                ], from: sample)
-            }
-            return mapped.isEmpty ? nil : [("body_temperature", mapped)]
+            return try await quantityRecords(dataType, .bodyTemperature, start, end)
 
         case .respiratoryRate:
-            let records = try await readQuantitySamples(
-                type: HKQuantityType(.respiratoryRate),
-                start: start, end: end,
-                limit: limit
-            )
-            let mapped = records.map { sample -> [String: Any] in
-                record([
-                    "rate": sample.quantity.doubleValue(for: HKUnit.count().unitDivided(by: .minute())),
-                    "time": sample.startDate.iso8601String
-                ], from: sample)
-            }
-            return mapped.isEmpty ? nil : [("respiratory_rate", mapped)]
+            return try await quantityRecords(dataType, .respiratoryRate, start, end)
 
         case .bodyFat:
-            let records = try await readQuantitySamples(
-                type: HKQuantityType(.bodyFatPercentage),
-                start: start, end: end,
-                limit: limit
-            )
-            let mapped = records.map { sample -> [String: Any] in
-                record([
-                    "percentage": sample.quantity.doubleValue(for: .percent()) * 100,
-                    "time": sample.startDate.iso8601String
-                ], from: sample)
-            }
-            return mapped.isEmpty ? nil : [("body_fat", mapped)]
+            return try await quantityRecords(dataType, .bodyFatPercentage, start, end)
 
         case .leanBodyMass:
-            let records = try await readQuantitySamples(
-                type: HKQuantityType(.leanBodyMass),
-                start: start, end: end,
-                limit: limit
-            )
-            let mapped = records.map { sample -> [String: Any] in
-                record([
-                    "kilograms": sample.quantity.doubleValue(for: .gramUnit(with: .kilo)),
-                    "time": sample.startDate.iso8601String
-                ], from: sample)
-            }
-            return mapped.isEmpty ? nil : [("lean_body_mass", mapped)]
+            return try await quantityRecords(dataType, .leanBodyMass, start, end)
 
         case .sleep:
             let sleepData = try await readSleepData(start: start, end: end, limit: limit)
@@ -985,54 +840,22 @@ final class HealthKitManager: ObservableObject, @unchecked Sendable {
             return workouts.isEmpty ? nil : [("exercise", workouts)]
 
         case .hydration:
-            let records = try await readQuantitySamples(
-                type: HKQuantityType(.dietaryWater),
-                start: start, end: end,
-                limit: limit
-            )
-            let mapped = records.map { sample -> [String: Any] in
-                record([
-                    "liters": sample.quantity.doubleValue(for: .liter()),
-                    "start_time": sample.startDate.iso8601String,
-                    "end_time": sample.endDate.iso8601String
-                ], from: sample)
-            }
-            return mapped.isEmpty ? nil : [("hydration", mapped)]
+            return try await quantityRecords(dataType, .dietaryWater, start, end)
 
         case .nutrition:
             let nutritionData = try await readNutritionData(start: start, end: end, limit: limit)
             return nutritionData.isEmpty ? nil : [("nutrition", nutritionData)]
 
         case .mindfulness:
-            let records = try await readCategorySamples(
-                type: HKCategoryType(.mindfulSession),
-                start: start, end: end,
-                limit: limit
-            )
-            let mapped = records.map { sample -> [String: Any] in
-                let duration = sample.endDate.timeIntervalSince(sample.startDate)
-                return record([
-                    "start_time": sample.startDate.iso8601String,
-                    "end_time": sample.endDate.iso8601String,
-                    "duration_seconds": Int(duration)
-                ], from: sample)
-            }
-            return mapped.isEmpty ? nil : [("mindfulness", mapped)]
+            return try await categoryRecords(dataType, .mindfulSession, start, end)
 
         case .menstruation:
-            let records = try await readCategorySamples(
+            let samples = try await readCategorySamples(
                 type: HKCategoryType(.menstrualFlow),
                 start: start, end: end,
                 limit: limit
             )
-            let flowSamples = records.compactMap { sample in Self.menstrualFlow(sample).map { (sample, $0) } }
-            let mapped = flowSamples.map { sample, flow in
-                record([
-                    "flow": flow,
-                    "time": sample.startDate.iso8601String
-                ], from: sample)
-            }
-            guard !mapped.isEmpty else { return nil }
+            guard let flow = sampleRecords(dataType, samples) else { return nil }
 
             // HealthKit has no period record type; derive periods from consecutive flow
             // days so the payload matches the Android app's menstruation_period records. The
@@ -1042,104 +865,64 @@ final class HealthKitManager: ObservableObject, @unchecked Sendable {
                 type: HKCategoryType(.menstrualFlow),
                 start: start.addingTimeInterval(-MenstruationPeriodBuilder.lookback), end: start,
                 limit: limit
-            ).filter { Self.menstrualFlow($0) != nil }
+            )
             let periods = MenstruationPeriodBuilder.periods(
-                from: (earlier + flowSamples.map(\.0)).map {
+                from: (earlier + samples).filter { HealthRecordMapping.menstrualFlow($0) != nil }.map {
                     FlowSample(start: $0.startDate, end: $0.endDate, uuid: $0.uuid.uuidString, source: $0.sourceRevision.source.name)
                 },
                 reaching: start
             )
-            return [("menstruation_flow", mapped), ("menstruation_period", periods)]
+            return flow + [("menstruation_period", periods)]
 
         case .vo2Max:
-            let records = try await readQuantitySamples(
-                type: HKQuantityType(.vo2Max),
-                start: start, end: end,
-                limit: limit
-            )
-            let mapped = records.map { record(HealthRecordMapping.vo2MaxFields($0), from: $0) }
-            return mapped.isEmpty ? nil : [(dataType.countedPayloadKey, mapped)]
+            return try await quantityRecords(dataType, .vo2Max, start, end)
 
         case .basalBodyTemperature:
-            let records = try await readQuantitySamples(
-                type: HKQuantityType(.basalBodyTemperature),
-                start: start, end: end,
-                limit: limit
-            )
-            let mapped = records.map { record(HealthRecordMapping.basalBodyTemperatureFields($0), from: $0) }
-            return mapped.isEmpty ? nil : [(dataType.countedPayloadKey, mapped)]
+            return try await quantityRecords(dataType, .basalBodyTemperature, start, end)
 
         case .intermenstrualBleeding:
-            let records = try await readCategorySamples(
-                type: HKCategoryType(.intermenstrualBleeding),
-                start: start, end: end,
-                limit: limit
-            )
-            let mapped = records.map { record(HealthRecordMapping.intermenstrualBleedingFields($0), from: $0) }
-            return mapped.isEmpty ? nil : [(dataType.countedPayloadKey, mapped)]
+            return try await categoryRecords(dataType, .intermenstrualBleeding, start, end)
 
         case .ovulationTest:
-            let records = try await readCategorySamples(
-                type: HKCategoryType(.ovulationTestResult),
-                start: start, end: end,
-                limit: limit
-            )
-            let mapped = records.map { record(HealthRecordMapping.ovulationTestFields($0), from: $0) }
-            return mapped.isEmpty ? nil : [(dataType.countedPayloadKey, mapped)]
+            return try await categoryRecords(dataType, .ovulationTestResult, start, end)
 
         case .cervicalMucus:
-            let records = try await readCategorySamples(
-                type: HKCategoryType(.cervicalMucusQuality),
-                start: start, end: end,
-                limit: limit
-            )
-            let mapped = records.map { record(HealthRecordMapping.cervicalMucusFields($0), from: $0) }
-            return mapped.isEmpty ? nil : [(dataType.countedPayloadKey, mapped)]
+            return try await categoryRecords(dataType, .cervicalMucusQuality, start, end)
 
         case .sexualActivity:
-            let records = try await readCategorySamples(
-                type: HKCategoryType(.sexualActivity),
-                start: start, end: end,
-                limit: limit
-            )
-            let mapped = records.map { record(HealthRecordMapping.sexualActivityFields($0), from: $0) }
-            return mapped.isEmpty ? nil : [(dataType.countedPayloadKey, mapped)]
+            return try await categoryRecords(dataType, .sexualActivity, start, end)
 
         case .activityRings:
             let rings = try await readActivityRings(start: start, end: end)
             return rings.isEmpty ? nil : [(ActivityRings.payloadKey, rings)]
 
         case .floorsClimbed:
-            return try await quantityRecords(dataType, .flightsClimbed, start, end, HealthRecordMapping.floorsClimbedFields)
+            return try await quantityRecords(dataType, .flightsClimbed, start, end)
 
         case .timeInDaylight:
-            return try await quantityRecords(dataType, .timeInDaylight, start, end, HealthRecordMapping.timeInDaylightFields)
+            return try await quantityRecords(dataType, .timeInDaylight, start, end)
 
         case .walkingSpeed:
-            return try await quantityRecords(dataType, .walkingSpeed, start, end, HealthRecordMapping.walkingSpeedFields)
+            return try await quantityRecords(dataType, .walkingSpeed, start, end)
 
         case .walkingStepLength:
-            return try await quantityRecords(dataType, .walkingStepLength, start, end, HealthRecordMapping.walkingStepLengthFields)
+            return try await quantityRecords(dataType, .walkingStepLength, start, end)
 
         case .walkingAsymmetry:
-            return try await quantityRecords(dataType, .walkingAsymmetryPercentage, start, end, HealthRecordMapping.walkingShareFields)
+            return try await quantityRecords(dataType, .walkingAsymmetryPercentage, start, end)
 
         case .walkingDoubleSupport:
-            return try await quantityRecords(dataType, .walkingDoubleSupportPercentage, start, end, HealthRecordMapping.walkingShareFields)
+            return try await quantityRecords(dataType, .walkingDoubleSupportPercentage, start, end)
 
         case .walkingSteadiness:
-            return try await quantityRecords(dataType, .appleWalkingSteadiness, start, end, HealthRecordMapping.walkingSteadinessFields)
+            return try await quantityRecords(dataType, .appleWalkingSteadiness, start, end)
 
         case .sleepingWristTemperature:
-            return try await quantityRecords(
-                dataType, .appleSleepingWristTemperature, start, end, HealthRecordMapping.sleepingWristTemperatureFields
-            )
+            return try await quantityRecords(dataType, .appleSleepingWristTemperature, start, end)
 
         case .breathingDisturbances:
             guard #available(iOS 18.0, *) else { return nil }
-            return try await quantityRecords(
-                dataType, .appleSleepingBreathingDisturbances, start, end, HealthRecordMapping.breathingDisturbancesFields
-            )
+            return try await quantityRecords(dataType, .appleSleepingBreathingDisturbances, start, end)
         }
     }
 
@@ -1148,28 +931,38 @@ final class HealthKitManager: ObservableObject, @unchecked Sendable {
         _ dataType: HealthDataType,
         _ identifier: HKQuantityTypeIdentifier,
         _ start: Date,
-        _ end: Date,
-        _ fields: (HKQuantitySample) -> [String: Any]
+        _ end: Date
     ) async throws -> [(String, Any)]? {
         let samples = try await readQuantitySamples(
             type: HKQuantityType(identifier),
             start: start, end: end,
             limit: SyncLimits.maxRecordsPerSync(for: dataType)
         )
-        let mapped = samples.map { record(fields($0), from: $0) }
-        return mapped.isEmpty ? nil : [(dataType.countedPayloadKey, mapped)]
+        return sampleRecords(dataType, samples)
     }
 
-    /// The payload's flow value; nil for a day logged as no flow, which is no bleeding.
-    private static func menstrualFlow(_ sample: HKCategorySample) -> String? {
-        guard let value = HKCategoryValueMenstrualFlow(rawValue: sample.value) else { return nil }
-        switch value {
-        case .light: return "light"
-        case .medium: return "medium"
-        case .heavy: return "heavy"
-        case .unspecified: return "unknown"
-        default: return nil
+    /// The records of a type that reads one category type, under its payload key.
+    private func categoryRecords(
+        _ dataType: HealthDataType,
+        _ identifier: HKCategoryTypeIdentifier,
+        _ start: Date,
+        _ end: Date
+    ) async throws -> [(String, Any)]? {
+        let samples = try await readCategorySamples(
+            type: HKCategoryType(identifier),
+            start: start, end: end,
+            limit: SyncLimits.maxRecordsPerSync(for: dataType)
+        )
+        return sampleRecords(dataType, samples)
+    }
+
+    /// One record per sample that makes one (see `HealthRecordMapping.fields`), under the
+    /// type's payload key; nil for none.
+    private func sampleRecords(_ dataType: HealthDataType, _ samples: [HKSample]) -> [(String, Any)]? {
+        let mapped = samples.compactMap { sample in
+            HealthRecordMapping.fields(of: dataType, sample).map { record($0, from: sample) }
         }
+        return mapped.isEmpty ? nil : [(dataType.countedPayloadKey, mapped)]
     }
 
     // MARK: - Query Helpers
@@ -1273,30 +1066,7 @@ final class HealthKitManager: ObservableObject, @unchecked Sendable {
             start: start, end: end,
             limit: limit
         )
-
-        // Stage values match the Android companion app so both can feed the same backend.
-        let stageSamples = samples.compactMap { sample -> SleepStageSample? in
-            guard let value = HKCategoryValueSleepAnalysis(rawValue: sample.value) else { return nil }
-            let stage: String
-            switch value {
-            case .inBed: stage = "in_bed"  // Container only, not a real stage
-            case .asleepUnspecified: stage = "sleeping"
-            case .asleepCore: stage = "light"
-            case .asleepDeep: stage = "deep"
-            case .asleepREM: stage = "rem"
-            case .awake: stage = "awake"
-            @unknown default: stage = "unknown"
-            }
-            return SleepStageSample(
-                stage: stage,
-                start: sample.startDate,
-                end: sample.endDate,
-                uuid: sample.uuid.uuidString,
-                source: sample.sourceRevision.source.name
-            )
-        }
-
-        return SleepSessionBuilder.sessions(from: stageSamples)
+        return SleepSessionBuilder.sessions(from: samples.compactMap(HealthRecordMapping.sleepStage))
     }
 
     private func readWorkouts(start: Date, end: Date, limit: Int) async throws -> [[String: Any]] {

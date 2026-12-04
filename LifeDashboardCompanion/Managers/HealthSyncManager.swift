@@ -226,11 +226,7 @@ final class HealthSyncManager: Sendable {
                 }
                 return (result, commit.behind)
             case .data(let healthData, let readCommit, let notCurrent):
-                var payload: [String: Any] = healthData
-                payload["timestamp"] = Date().iso8601String
-                payload["timezone"] = Self.timezone
-                payload["app_version"] = appVersion
-                payload["source"] = "healthkit_ios"
+                var payload = PayloadBody.envelope(appVersion: appVersion).merging(healthData) { stamp, _ in stamp }
                 let deletions = await attachDeletions(to: &payload, records: healthData, readGeneration: readGeneration)
                 let totalsDay = await attachDailyTotals(to: &payload, types: prefs.healthEnabledDataTypes)
                 var commit = readCommit
@@ -397,11 +393,8 @@ final class HealthSyncManager: Sendable {
     func buildPreviewPayload() async throws -> [String: Any] {
         let enabledTypes = prefs.healthEnabledDataTypes
 
-        var payload = try await healthKit.readHealthData(for: enabledTypes)
-        payload["timestamp"] = Date().iso8601String
-        payload["timezone"] = Self.timezone
-        payload["app_version"] = appVersion
-        payload["source"] = "healthkit_ios"
+        let read = try await healthKit.readHealthData(for: enabledTypes)
+        var payload = PayloadBody.envelope(appVersion: appVersion).merging(read) { stamp, _ in stamp }
         await attachDailyTotals(to: &payload, types: enabledTypes)
         payload = previewSeries(payload)
 
@@ -434,12 +427,7 @@ final class HealthSyncManager: Sendable {
         commit: AnchorCommit?,
         records: [String: Any] = [:]
     ) async -> HealthSyncResult? {
-        var payload: [String: Any] = [
-            "timestamp": Date().iso8601String,
-            "timezone": Self.timezone,
-            "app_version": appVersion,
-            "source": "healthkit_ios"
-        ]
+        var payload = PayloadBody.envelope(appVersion: appVersion)
         // Records read but held in open windows still exist, so their deletions stay out.
         let deletions = await attachDeletions(to: &payload, records: records, readGeneration: readGeneration)
         guard !deletions.summary.isEmpty else { return nil }
@@ -701,6 +689,17 @@ final class PayloadSequence: @unchecked Sendable {
 
 /// A payload as the JSON that goes out.
 enum PayloadBody {
+    /// The fields every health payload carries besides its records and `sequence`: when it was
+    /// built, the iPhone's time zone, the app version and the source.
+    static func envelope(appVersion: String, now: Date = Date()) -> [String: Any] {
+        [
+            "timestamp": now.iso8601String,
+            "timezone": HealthSyncManager.timezone,
+            "app_version": appVersion,
+            "source": "healthkit_ios"
+        ]
+    }
+
     /// The payload's JSON, through `PayloadJSON`, which rounds every fraction to its field's
     /// decimals and leaves out a NaN or infinity with its key. Nil when it still cannot be
     /// JSON: JSONSerialization raises an Objective-C exception for such a value, which `try?`

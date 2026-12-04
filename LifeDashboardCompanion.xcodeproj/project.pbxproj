@@ -124,6 +124,8 @@
 		96485F6059B429FF98E9CF1E /* OutboxTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C81209D7300DA9EADC48A4C /* OutboxTests.swift */; };
 		E3082CABD48139FACFF8B7CC /* HealthReadTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D81C9E902EF6B1BF3B0E00D6 /* HealthReadTests.swift */; };
 		7C6E6187A82E4D3D2DE1052E /* HealthRecordMappingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E54DAE6449747C349A981F33 /* HealthRecordMappingTests.swift */; };
+		A7D2C0F1B3E4A5968778695B /* ProtocolSchemaTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D2C0F1B3E4A5968778695A /* ProtocolSchemaTests.swift */; };
+		A7D2C0F1B3E4A5968778695D /* webhook-schema.json in Resources */ = {isa = PBXBuildFile; fileRef = A7D2C0F1B3E4A5968778695C /* webhook-schema.json */; };
 		44E8487608422138641BEF41 /* DailyTotalsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82FB64181646B58C39848FA5 /* DailyTotalsTests.swift */; };
 		A39B10C2D4E5F60718293A4D /* ActivityRingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A39B10C2D4E5F60718293A4E /* ActivityRingsTests.swift */; };
 		B1000027 /* MenstruationPeriodBuilderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000027 /* MenstruationPeriodBuilderTests.swift */; };
@@ -308,6 +310,8 @@
 		0C81209D7300DA9EADC48A4C /* OutboxTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutboxTests.swift; sourceTree = "<group>"; };
 		D81C9E902EF6B1BF3B0E00D6 /* HealthReadTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthReadTests.swift; sourceTree = "<group>"; };
 		E54DAE6449747C349A981F33 /* HealthRecordMappingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthRecordMappingTests.swift; sourceTree = "<group>"; };
+		A7D2C0F1B3E4A5968778695A /* ProtocolSchemaTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProtocolSchemaTests.swift; sourceTree = "<group>"; };
+		A7D2C0F1B3E4A5968778695C /* webhook-schema.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = "webhook-schema.json"; path = "docs/webhook-schema.json"; sourceTree = SOURCE_ROOT; };
 		82FB64181646B58C39848FA5 /* DailyTotalsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyTotalsTests.swift; sourceTree = "<group>"; };
 		A39B10C2D4E5F60718293A4E /* ActivityRingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityRingsTests.swift; sourceTree = "<group>"; };
 		F1000027 /* MenstruationPeriodBuilderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenstruationPeriodBuilderTests.swift; sourceTree = "<group>"; };
@@ -570,6 +574,7 @@
 				F100001A /* WebhookSignerTests.swift */,
 				7C41D9A2E05B4F6381A2C5D3 /* WebhookAnswerTests.swift */,
 				7C41D9A2E05B4F6381A2C5D5 /* protocol */,
+				A7D2C0F1B3E4A5968778695C /* webhook-schema.json */,
 				E7744BD7AE643ED07C1978D1 /* LDKitTests.swift */,
 				E928D3DF181B1256DB0D0A00 /* SettingsValidationTests.swift */,
 				5E6132151964D2990AAA12E2 /* ClientCertificateTests.swift */,
@@ -599,6 +604,7 @@
 				63586CAA6E654362E6E26BD8 /* ObserverBatcherTests.swift */,
 				3A94954C43B4B0A9258AEB89 /* SingleFlightTests.swift */,
 				E54DAE6449747C349A981F33 /* HealthRecordMappingTests.swift */,
+				A7D2C0F1B3E4A5968778695A /* ProtocolSchemaTests.swift */,
 				241D957FDC723CAC6D7963F5 /* HealthBackfillTests.swift */,
 				82FB64181646B58C39848FA5 /* DailyTotalsTests.swift */,
 				A39B10C2D4E5F60718293A4E /* ActivityRingsTests.swift */,
@@ -772,6 +778,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				7C41D9A2E05B4F6381A2C5D6 /* protocol in Resources */,
+				A7D2C0F1B3E4A5968778695D /* webhook-schema.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -917,6 +924,7 @@
 				C59971F6E3A10DC254EC4F88 /* ObserverBatcherTests.swift in Sources */,
 				EA1793276A33E27643284C4C /* SingleFlightTests.swift in Sources */,
 				7C6E6187A82E4D3D2DE1052E /* HealthRecordMappingTests.swift in Sources */,
+				A7D2C0F1B3E4A5968778695B /* ProtocolSchemaTests.swift in Sources */,
 				C645491B9A672343848E7F72 /* HealthBackfillTests.swift in Sources */,
 				44E8487608422138641BEF41 /* DailyTotalsTests.swift in Sources */,
 				A39B10C2D4E5F60718293A4D /* ActivityRingsTests.swift in Sources */,

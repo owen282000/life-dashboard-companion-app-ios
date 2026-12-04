@@ -629,12 +629,128 @@ enum HealthRecordMapping {
         return fields
     }
 
+    /// `fields` with the moment the sample was taken.
+    private static func moment(_ fields: [String: Any], _ sample: HKSample) -> [String: Any] {
+        var fields = fields
+        fields["time"] = sample.startDate.iso8601String
+        return fields
+    }
+
     /// Adds the sample's HealthKit uuid and the name of the app that wrote it.
     static func record(_ fields: [String: Any], from sample: HKSample) -> [String: Any] {
         var record = fields
         record["uuid"] = sample.uuid.uuidString
         record["source"] = sample.sourceRevision.source.name
         return record
+    }
+
+    // MARK: Records of one sample
+
+    /// The fields of the record one sample makes, before `record` adds its uuid and source,
+    /// for every type whose record is one sample. Nil for the types built from several
+    /// (sleep, exercise, blood pressure, nutrition, activity rings), for a sample of another
+    /// kind, and for a sample that makes no record: a menstrual flow day logged as none. The
+    /// sync and the backfill map through here, and the protocol tests check what comes out.
+    static func fields(of type: HealthDataType, _ sample: HKSample) -> [String: Any]? {
+        let quantity = sample as? HKQuantitySample
+        let category = sample as? HKCategorySample
+        switch type {
+        case .steps:
+            return quantity.map(stepsFields)
+        case .distance:
+            return quantity.map { interval(["meters": $0.quantity.doubleValue(for: .meter())], $0) }
+        case .activeCalories, .totalCalories:
+            return quantity.map { interval(["calories": $0.quantity.doubleValue(for: .kilocalorie())], $0) }
+        case .weight, .leanBodyMass:
+            return quantity.map { moment(["kilograms": $0.quantity.doubleValue(for: .gramUnit(with: .kilo))], $0) }
+        case .height:
+            return quantity.map { moment(["meters": $0.quantity.doubleValue(for: .meter())], $0) }
+        case .heartRate, .restingHeartRate:
+            return quantity.map(heartRateFields)
+        case .heartRateVariability:
+            return quantity.map { moment(["heart_rate_variability_millis": $0.quantity.doubleValue(for: .secondUnit(with: .milli))], $0) }
+        case .bloodGlucose:
+            let mmolPerLiter = HKUnit.moleUnit(with: .milli, molarMass: HKUnitMolarMassBloodGlucose).unitDivided(by: .liter())
+            return quantity.map { moment(["mmol_per_liter": $0.quantity.doubleValue(for: mmolPerLiter)], $0) }
+        case .oxygenSaturation, .bodyFat:
+            return quantity.map { moment(["percentage": $0.quantity.doubleValue(for: .percent()) * 100], $0) }
+        case .bodyTemperature:
+            return quantity.map { moment(["celsius": $0.quantity.doubleValue(for: .degreeCelsius())], $0) }
+        case .respiratoryRate:
+            return quantity.map { moment(["rate": $0.quantity.doubleValue(for: HKUnit.count().unitDivided(by: .minute()))], $0) }
+        case .hydration:
+            return quantity.map { interval(["liters": $0.quantity.doubleValue(for: .liter())], $0) }
+        case .mindfulness:
+            return category.map { interval(["duration_seconds": Int($0.endDate.timeIntervalSince($0.startDate))], $0) }
+        case .menstruation:
+            guard let category, let flow = menstrualFlow(category) else { return nil }
+            return moment(["flow": flow], category)
+        case .vo2Max:
+            return quantity.map(vo2MaxFields)
+        case .basalBodyTemperature:
+            return quantity.map(basalBodyTemperatureFields)
+        case .intermenstrualBleeding:
+            return category.map(intermenstrualBleedingFields)
+        case .ovulationTest:
+            return category.map(ovulationTestFields)
+        case .cervicalMucus:
+            return category.map(cervicalMucusFields)
+        case .sexualActivity:
+            return category.map(sexualActivityFields)
+        case .floorsClimbed:
+            return quantity.map(floorsClimbedFields)
+        case .timeInDaylight:
+            return quantity.map(timeInDaylightFields)
+        case .walkingSpeed:
+            return quantity.map(walkingSpeedFields)
+        case .walkingStepLength:
+            return quantity.map(walkingStepLengthFields)
+        case .walkingAsymmetry, .walkingDoubleSupport:
+            return quantity.map(walkingShareFields)
+        case .walkingSteadiness:
+            return quantity.map(walkingSteadinessFields)
+        case .sleepingWristTemperature:
+            return quantity.map(sleepingWristTemperatureFields)
+        case .breathingDisturbances:
+            return quantity.map(breathingDisturbancesFields)
+        case .sleep, .exercise, .bloodPressure, .nutrition, .activityRings:
+            return nil
+        }
+    }
+
+    /// The payload's flow value; nil for a day logged as no flow, which is no bleeding.
+    static func menstrualFlow(_ sample: HKCategorySample) -> String? {
+        guard let value = HKCategoryValueMenstrualFlow(rawValue: sample.value) else { return nil }
+        switch value {
+        case .light: return "light"
+        case .medium: return "medium"
+        case .heavy: return "heavy"
+        case .unspecified: return "unknown"
+        default: return nil
+        }
+    }
+
+    /// One sleep analysis sample as the stage it is in the payload. Stage values match the
+    /// Android app's, so both can feed the same backend.
+    static func sleepStage(_ sample: HKCategorySample) -> SleepStageSample? {
+        guard let value = HKCategoryValueSleepAnalysis(rawValue: sample.value) else { return nil }
+        let stage: String
+        switch value {
+        case .inBed: stage = "in_bed"  // Container only, not a real stage
+        case .asleepUnspecified: stage = "sleeping"
+        case .asleepCore: stage = "light"
+        case .asleepDeep: stage = "deep"
+        case .asleepREM: stage = "rem"
+        case .awake: stage = "awake"
+        @unknown default: stage = "unknown"
+        }
+        return SleepStageSample(
+            stage: stage,
+            start: sample.startDate,
+            end: sample.endDate,
+            uuid: sample.uuid.uuidString,
+            source: sample.sourceRevision.source.name
+        )
     }
 
     /// How far outside a read window the correlations are fetched whose samples it may hold.

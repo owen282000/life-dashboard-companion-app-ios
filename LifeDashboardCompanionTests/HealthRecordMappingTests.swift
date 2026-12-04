@@ -4,24 +4,6 @@ import HealthKit
 
 final class HealthRecordMappingTests: XCTestCase {
 
-    /// The data arrays of the Android app's payload (docs/webhook.md), minus the derived
-    /// menstruation_period. Every key iOS counts must be one of these.
-    private let androidPayloadKeys: Set<String> = [
-        "steps", "sleep", "heart_rate", "distance", "active_calories", "total_calories",
-        "weight", "height", "blood_pressure", "blood_glucose", "oxygen_saturation",
-        "body_temperature", "respiratory_rate", "resting_heart_rate", "exercise", "hydration",
-        "nutrition", "mindfulness", "body_fat", "lean_body_mass", "bone_mass", "body_water_mass",
-        "heart_rate_variability", "menstruation_flow", "basal_metabolic_rate", "vo2_max",
-        "skin_temperature", "basal_body_temperature", "intermenstrual_bleeding", "ovulation_test",
-        "cervical_mucus", "sexual_activity", "floors_climbed"
-    ]
-
-    /// Keys only an iPhone sends: Health Connect has no record that means the same.
-    private let iosOnlyPayloadKeys: Set<String> = [
-        "activity_rings", "time_in_daylight", "walking_speed", "walking_step_length", "walking_asymmetry",
-        "walking_double_support", "walking_steadiness", "sleeping_wrist_temperature", "breathing_disturbances"
-    ]
-
     private func intervalSample(_ identifier: HKQuantityTypeIdentifier, _ quantity: HKQuantity, minutes: Double = 10) -> HKQuantitySample {
         HKQuantitySample(type: HKQuantityType(identifier), quantity: quantity, start: start, end: start.addingTimeInterval(minutes * 60))
     }
@@ -61,12 +43,10 @@ final class HealthRecordMappingTests: XCTestCase {
         }
     }
 
-    func testCountedPayloadKeysAreUniqueAndKnownToAndroid() {
+    /// That each key is one the protocol declares is ProtocolSchemaTests' job.
+    func testCountedPayloadKeysAreUniqueAndSnakeCase() {
         let keys = HealthDataType.allCases.map(\.countedPayloadKey)
         XCTAssertEqual(Set(keys).count, keys.count)
-        let known = androidPayloadKeys.union(iosOnlyPayloadKeys)
-        XCTAssertTrue(Set(keys).isSubset(of: known), "unknown keys: \(Set(keys).subtracting(known))")
-        XCTAssertTrue(androidPayloadKeys.isDisjoint(with: iosOnlyPayloadKeys))
         for key in keys {
             XCTAssertNotNil(key.range(of: "^[a-z0-9]+(_[a-z0-9]+)*$", options: .regularExpression), key)
         }
