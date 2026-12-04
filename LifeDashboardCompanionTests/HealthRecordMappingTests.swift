@@ -33,7 +33,9 @@ final class HealthRecordMappingTests: XCTestCase {
         XCTAssertEqual(HealthDataType.sexualActivity.rawValue, "SEXUAL_ACTIVITY")
         XCTAssertEqual(HealthDataType.floorsClimbed.rawValue, "FLOORS_CLIMBED")
         XCTAssertEqual(HealthDataType.breathingDisturbances.rawValue, "BREATHING_DISTURBANCES")
-        XCTAssertEqual(HealthDataType.allCases.count, 38)
+        XCTAssertEqual(HealthDataType.bodyMassIndex.rawValue, "BODY_MASS_INDEX")
+        XCTAssertEqual(HealthDataType.waistCircumference.rawValue, "WAIST_CIRCUMFERENCE")
+        XCTAssertEqual(HealthDataType.allCases.count, 40)
     }
 
     func testEveryTypeDecodesFromItsStoredName() {
@@ -200,6 +202,65 @@ final class HealthRecordMappingTests: XCTestCase {
         // Steps keep their whole `count`: the two decimals belong to this key alone.
         let steps = HealthRecordMapping.stepsFields(intervalSample(.stepCount, HKQuantity(unit: .count(), doubleValue: 412.6)))
         XCTAssertEqual(steps["count"] as? Int, 413)
+    }
+
+    // MARK: - Body mass index and waist circumference
+
+    func testBodyMassIndexAndWaistCircumferenceReadOneSampleTypeEach() {
+        let expected: [HealthDataType: (HKQuantityTypeIdentifier, String)] = [
+            .bodyMassIndex: (.bodyMassIndex, "body_mass_index"),
+            .waistCircumference: (.waistCircumference, "waist_circumference")
+        ]
+        for (type, (identifier, key)) in expected {
+            let sampleType = HKQuantityType(identifier)
+            XCTAssertTrue(type.isAvailable, "\(type)")
+            XCTAssertEqual(type.hkSampleTypes, [sampleType], "\(type)")
+            XCTAssertEqual(type.hkReadTypes, [sampleType], "\(type)")
+            XCTAssertEqual(type.deletionSampleTypes, [sampleType], "\(type)")
+            XCTAssertEqual(type.countedPayloadKey, key)
+            XCTAssertEqual(type.deletionPayloadKey, key)
+            XCTAssertFalse(type.isDaySummary)
+            XCTAssertEqual(SyncLimits.maxRecordsPerSync(for: type), 200)
+        }
+        XCTAssertTrue(HKQuantityType(.bodyMassIndex).is(compatibleWith: .count()))
+        XCTAssertTrue(HKQuantityType(.waistCircumference).is(compatibleWith: .meter()))
+        XCTAssertEqual(LDTypeCategory.body.types, [.weight, .height, .bodyMassIndex, .bodyFat, .leanBodyMass, .waistCircumference])
+        XCTAssertEqual(LDTypeCategory.body.notAvailableYet.count, 0)
+    }
+
+    func testBodyMassIndexIsSentAsStoredWithOneDecimal() throws {
+        let sample = quantitySample(.bodyMassIndex, HKQuantity(unit: .count(), doubleValue: 23.456))
+        let fields = try XCTUnwrap(HealthRecordMapping.fields(of: .bodyMassIndex, sample))
+        XCTAssertEqual(Set(fields.keys), ["kilograms_per_square_meter", "time"])
+        XCTAssertEqual(fields["kilograms_per_square_meter"] as? Double ?? 0, 23.456, accuracy: 0.0001)
+        XCTAssertEqual(fields["time"] as? String, "2026-01-01T08:00:00Z")
+
+        let record = HealthRecordMapping.record(fields, from: sample)
+        XCTAssertEqual(Set(record.keys), ["kilograms_per_square_meter", "time", "uuid", "source"])
+        XCTAssertEqual(record["uuid"] as? String, sample.uuid.uuidString)
+
+        let json = String(bytes: try XCTUnwrap(PayloadJSON.data(["body_mass_index": [fields]])), encoding: .utf8)
+        XCTAssertTrue(json?.contains(#""kilograms_per_square_meter":23.5,"#) == true, json ?? "")
+    }
+
+    func testWaistCircumferenceIsSentInMetersWithThreeDecimals() throws {
+        let sample = quantitySample(.waistCircumference, HKQuantity(unit: .inch(), doubleValue: 33.5))
+        let fields = try XCTUnwrap(HealthRecordMapping.fields(of: .waistCircumference, sample))
+        XCTAssertEqual(Set(fields.keys), ["meters", "time"])
+        XCTAssertEqual(fields["meters"] as? Double ?? 0, 0.8509, accuracy: 0.00001)
+        XCTAssertEqual(fields["time"] as? String, "2026-01-01T08:00:00Z")
+
+        let record = HealthRecordMapping.record(fields, from: sample)
+        XCTAssertEqual(Set(record.keys), ["meters", "time", "uuid", "source"])
+
+        let json = String(bytes: try XCTUnwrap(PayloadJSON.data(["waist_circumference": [fields]])), encoding: .utf8)
+        XCTAssertTrue(json?.contains(#""meters":0.851,"#) == true, json ?? "")
+    }
+
+    func testBodyMassIndexAndWaistMapOnlyTheirOwnKindOfSample() {
+        let category = categorySample(.mindfulSession, value: HKCategoryValue.notApplicable.rawValue)
+        XCTAssertNil(HealthRecordMapping.fields(of: .bodyMassIndex, category))
+        XCTAssertNil(HealthRecordMapping.fields(of: .waistCircumference, category))
     }
 
     func testNewTypesReadExactlyOneSampleType() {
@@ -811,6 +872,8 @@ final class HealthRecordMappingTests: XCTestCase {
         let records: [Any] = [
             HealthRecordMapping.vo2MaxFields(quantitySample(.vo2Max, HKQuantity(unit: HealthRecordMapping.vo2MaxUnit, doubleValue: 40.5))),
             HealthRecordMapping.basalBodyTemperatureFields(quantitySample(.basalBodyTemperature, HKQuantity(unit: .degreeCelsius(), doubleValue: 36.4))),
+            HealthRecordMapping.fields(of: .bodyMassIndex, quantitySample(.bodyMassIndex, HKQuantity(unit: .count(), doubleValue: 23.4))) ?? [:],
+            HealthRecordMapping.fields(of: .waistCircumference, quantitySample(.waistCircumference, HKQuantity(unit: .meter(), doubleValue: 0.84))) ?? [:],
             pressureRecords([reading(pressure(.bloodPressureSystolic, 121.5), pressure(.bloodPressureDiastolic, 79.5))], systolic: [], diastolic: []),
             nutritionRecords([food(everyNutrient)]),
             DailyTotals.entries(days: ["2026-01-01"], sums: [
@@ -819,7 +882,9 @@ final class HealthRecordMappingTests: XCTestCase {
             ].merging(HealthDataType.distanceIdentifiers.map { ($0, ["2026-01-01": 10.5]) }) { $1 })
         ]
         let mapped = fractionFields(records)
-        XCTAssertTrue(mapped.isSuperset(of: ["vo2_ml_per_min_per_kg", "celsius", "systolic", "calories", "caffeine_mg", "distance_meters"]))
+        XCTAssertTrue(mapped.isSuperset(of: [
+            "vo2_ml_per_min_per_kg", "celsius", "systolic", "calories", "caffeine_mg", "distance_meters", "kilograms_per_square_meter", "meters"
+        ]))
         let written = ["meters", "kcal", "kilograms", "calories", "celsius", "liters", "mmol_per_liter", "percentage", "rate",
                        "heart_rate_variability_millis"]
         for field in mapped.union(written) {

@@ -4,15 +4,28 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- **Body Mass Index and Waist Circumference** under **What to send > Body**, requested on the
+  feedback board. They send what a scale, an app or you saved in Apple Health, one record per
+  measurement, under the payload keys `body_mass_index`, with the index in
+  `kilograms_per_square_meter` to 1 decimal, and `waist_circumference`, in `meters` to 3
+  decimals, each with its `time`, as [Life Dashboard Protocol](https://github.com/owen282000/life-dashboard-protocol)
+  1.1.0 defines them. Both are iPhone only, since Health Connect has no such record. Like every
+  type they follow deletions, wake the app in the background and can be backfilled, and MQTT
+  gets a Body Mass Index and a Waist Circumference sensor with the latest value. Body no longer
+  has a **Not available yet** list. The app now has 40 types that read 88 Apple Health types.
+  See [webhook.md](docs/webhook.md#per-type-notes).
+
 ### Changed
 
 - [webhook-schema.json](docs/webhook-schema.json) is the schema of the
   [Life Dashboard Protocol](https://github.com/owen282000/life-dashboard-protocol), where the
-  webhook format is written down, copied unchanged from its release 1.0.0. CI checks the copy
+  webhook format is written down, copied unchanged from its release 1.1.0. CI checks the copy
   against the release named in its `$id`, and a new test builds every payload the app sends,
   from every Apple Health type through the app's own mapping, and fails on any key the schema
-  does not declare. A payload change now starts in the protocol. Nothing changes in what the
-  app sends.
+  does not declare. A payload change now starts in the protocol. The copy itself changes
+  nothing in what the app sends.
 
 ## [1.15.0] - 2026-11-29
 

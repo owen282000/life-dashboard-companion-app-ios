@@ -14092,13 +14092,13 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ボディマス指数"
+            "value" : "ボディマス指数（BMI）"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Body-mass-index"
+            "value" : "BMI (body mass index)"
           }
         },
         "pt-BR" : {
@@ -14110,7 +14110,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "身体质量指数"
+            "value" : "身高体重指数"
           }
         }
       }
@@ -54590,7 +54590,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Perímetro de cintura"
+            "value" : "Contorno de la cintura"
           }
         },
         "fr" : {
@@ -54602,7 +54602,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "कमर का घेरा"
+            "value" : "कमर की नाप"
           }
         },
         "it" : {
@@ -54614,13 +54614,13 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ウエスト周囲径"
+            "value" : "胴囲"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tailleomvang"
+            "value" : "Tailleomtrek"
           }
         },
         "pt-BR" : {

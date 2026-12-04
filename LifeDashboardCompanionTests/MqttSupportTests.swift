@@ -260,6 +260,8 @@ final class MqttSupportTests: XCTestCase {
             "hydration": [["liters": 0.25, "end_time": "2026-01-01T08:00:00Z"]],
             "body_fat": [["percentage": 20, "time": "2026-01-01T08:00:00Z"]],
             "lean_body_mass": [["kilograms": 60, "time": "2026-01-01T08:00:00Z"]],
+            "body_mass_index": [["kilograms_per_square_meter": 23.4, "time": "2026-01-01T08:00:00Z"]],
+            "waist_circumference": [["meters": 0.84, "time": "2026-01-01T08:00:00Z"]],
             "vo2_max": [["vo2_ml_per_min_per_kg": 42, "time": "2026-01-01T08:00:00Z"]],
             "blood_pressure": [["systolic": 120, "diastolic": 80, "time": "2026-01-01T08:00:00Z"]],
             "daily_totals": [["date": "2026-01-01", "steps": 10, "distance_meters": 100, "active_calories": 10, "total_calories": 20]]
@@ -435,6 +437,50 @@ final class MqttSupportTests: XCTestCase {
         XCTAssertEqual(wrist.unit, "°C")
         XCTAssertEqual(wrist.deviceClass, "temperature")
         XCTAssertEqual(wrist.attributes["measured_at"], "2026-09-30T05:00:00Z")
+    }
+
+    // MARK: - Body mass index and waist circumference
+
+    func testBodyMassIndexAndWaistBecomeLatestValueSensors() throws {
+        let payload: [String: Any] = [
+            "body_mass_index": [
+                ["kilograms_per_square_meter": 24.1, "time": "2026-09-28T07:00:00Z", "source": "Scale"],
+                ["kilograms_per_square_meter": 23.46, "time": "2026-09-30T07:00:00Z", "source": "Scale", "uuid": "U1"]
+            ],
+            "waist_circumference": [["meters": 0.8509, "time": "2026-09-29T07:30:00Z", "source": "Health"]]
+        ]
+        let sensors = Dictionary(uniqueKeysWithValues: MqttSupport.sensors(from: payload).map { ($0.key, $0) })
+        XCTAssertEqual(Set(sensors.keys), ["body_mass_index", "waist_circumference"])
+        XCTAssertTrue(Set(sensors.keys).isSubset(of: Set(MqttSupport.allSensorKeys)))
+        XCTAssertTrue(Set(sensors.keys).isDisjoint(with: MqttSupport.daySensorKeys))
+
+        let bmi = try XCTUnwrap(sensors["body_mass_index"])
+        XCTAssertEqual(bmi.name, "Body Mass Index")
+        XCTAssertEqual(bmi.state, "23.5")
+        XCTAssertNil(bmi.unit)
+        XCTAssertNil(bmi.deviceClass)
+        XCTAssertEqual(bmi.stateClass, "measurement")
+        XCTAssertEqual(bmi.attributes, ["measured_at": "2026-09-30T07:00:00Z", "source": "Scale", "uuid": "U1"])
+
+        let waist = try XCTUnwrap(sensors["waist_circumference"])
+        XCTAssertEqual(waist.name, "Waist Circumference")
+        XCTAssertEqual(waist.state, "0.85")
+        XCTAssertEqual(waist.unit, "m")
+        XCTAssertEqual(waist.deviceClass, "distance")
+        XCTAssertEqual(waist.stateClass, "measurement")
+        XCTAssertEqual(waist.attributes["measured_at"], "2026-09-29T07:30:00Z")
+    }
+
+    /// No unit, so Home Assistant gets none to show next to the index.
+    func testTheBodyMassIndexSensorIsDiscoveredWithoutAUnit() throws {
+        let payload: [String: Any] = ["body_mass_index": [["kilograms_per_square_meter": 23.4, "time": "2026-09-30T07:00:00Z"]]]
+        let sensor = try XCTUnwrap(MqttSupport.sensors(from: payload).first)
+        let data = MqttSupport.discoveryConfigJSON(for: sensor, baseTopic: "lifedashboard-ios", appVersion: "1.16.0")
+        let config = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertNil(config["unit_of_measurement"])
+        XCTAssertNil(config["device_class"])
+        XCTAssertEqual(config["state_class"] as? String, "measurement")
+        XCTAssertEqual(config["suggested_display_precision"] as? Int, 1)
     }
 
     // MARK: - Breathing disturbances
