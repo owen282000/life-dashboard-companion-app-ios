@@ -167,7 +167,7 @@ There are two ways in. Neither needs YAML.
 | | Life Dashboard integration | MQTT |
 |---|---|---|
 | Setup | Marketplace, then scan a QR code | Enter your broker |
-| Sensors | 30 of 40 types, blood pressure as two | 32 of 40 types: those, and the rings, floors, daylight, walking metrics, wrist temperature, breathing disturbances, body mass index and waist circumference |
+| Sensors | 32 of 40 types, blood pressure as two | 32 of 40 types: those, and the rings, floors, daylight, walking metrics, wrist temperature, breathing disturbances, body mass index and waist circumference |
 | History | Every day, as far back as Apple Health has data, through backfill | From the first sync on |
 | Workouts and mindfulness | The last workout and each session, with the heart rate, calories and distance recorded during it, and minutes per day | No |
 | Sleep stages and food | Hours per sleep stage for every night, the last night's stages, and the calories, protein, carbs and fat you ate today | No |

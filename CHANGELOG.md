@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [1.16.0] - 2026-12-05
+
 ### Added
 
 - **Body Mass Index and Waist Circumference** under **What to send > Body**, requested on the
@@ -15,7 +17,8 @@ All notable changes to this project are documented in this file. The format is b
   type they follow deletions, wake the app in the background and can be backfilled, and MQTT
   gets a Body Mass Index and a Waist Circumference sensor with the latest value. Body no longer
   has a **Not available yet** list. The app now has 40 types that read 88 Apple Health types.
-  See [webhook.md](docs/webhook.md#per-type-notes).
+  The Life Dashboard integration shows both as sensors from 1.9.0. See
+  [webhook.md](docs/webhook.md#per-type-notes).
 
 ### Changed
 
@@ -543,7 +546,8 @@ All notable changes to this project are documented in this file. The format is b
 - Offline queue with retries and exponential backoff
 - Webhook logs with CSV/JSON export and payload preview
 
-[Unreleased]: https://github.com/owen282000/life-dashboard-companion-app-ios/compare/1.15.0...HEAD
+[Unreleased]: https://github.com/owen282000/life-dashboard-companion-app-ios/compare/1.16.0...HEAD
+[1.16.0]: https://github.com/owen282000/life-dashboard-companion-app-ios/compare/1.15.0...1.16.0
 [1.15.0]: https://github.com/owen282000/life-dashboard-companion-app-ios/compare/1.14.0...1.15.0
 [1.14.0]: https://github.com/owen282000/life-dashboard-companion-app-ios/compare/1.13.0...1.14.0
 [1.13.0]: https://github.com/owen282000/life-dashboard-companion-app-ios/compare/1.12.0...1.13.0
