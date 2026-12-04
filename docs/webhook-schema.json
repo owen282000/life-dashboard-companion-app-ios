@@ -1,0 +1,3607 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/owen282000/life-dashboard-protocol/1.0.0/schema/payload.schema.json",
+  "title": "Life Dashboard Protocol 1.0.0: request body",
+  "description": "Every JSON body a sender POSTs to a receiver under the Life Dashboard Protocol 1.0: health payloads (source health_connect from Android, healthkit_ios from iOS), Screen Time payloads (source screen_time, Android only), test pings (test: true) and heartbeats (a writeback block and no records). One schema validates both apps' payloads; keys only one platform sends say so in their description. A record array is present only when it holds at least one record. Objects are open: a property this schema does not name validates, because a receiver must ignore fields and record types it does not know and a later minor version can add them. The enums list the values version 1.0 knows. The descriptions are informative: they give type, unit and platform, and spec/ in https://github.com/owen282000/life-dashboard-protocol decides, in particular spec/payload.md and spec/behaviour.md.",
+  "type": "object",
+  "properties": {
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the payload was built, in UTC"
+    },
+    "timezone": {
+      "type": "string",
+      "description": "The phone's IANA time zone when the payload was built, such as \"Europe/Amsterdam\". iOS cuts the days of daily_totals and activity_rings in it; Android's days follow each record's own UTC offset, see spec/payload.md Conventions. Every time in the payload is UTC. Absent on test pings and heartbeats and on payloads of Android before 1.27.0 and iOS before 1.9.0."
+    },
+    "app_version": {
+      "type": "string",
+      "description": "The sending app's version, such as \"1.36.0\""
+    },
+    "source": {
+      "enum": [
+        "health_connect",
+        "healthkit_ios",
+        "screen_time"
+      ],
+      "description": "What kind of payload this is and which app built it: health_connect (Android, health data), healthkit_ios (iOS, health data) or screen_time (Android, screen time). A test ping names the section it tests."
+    },
+    "protocol": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+$",
+      "description": "Not sent by 1.x apps. A body of a later major version carries its protocol version, such as \"2.0\"; a body with a major other than 1 is not a 1.x payload. See spec/README.md, A later major version."
+    },
+    "device": {
+      "type": "string",
+      "description": "Android only. Screen Time payloads only: the phone's manufacturer and model, such as \"Google Pixel 8\""
+    },
+    "sequence": {
+      "type": "integer",
+      "description": "A counter per install that only goes up, taken when the payload is built and kept while it waits to be sent again. On Android health_connect and screen_time share the counter. It can start again from a low value after the app is reinstalled or its data cleared. Absent on test pings and heartbeats and on payloads of Android before 1.18.0 (Screen Time 1.21.0) and iOS before 1.6.0. How a receiver uses it: spec/behaviour.md, Sequence and ordering."
+    },
+    "deleted_records": {
+      "type": "array",
+      "description": "Records that were deleted on the phone. Absent when there are none. How to apply them: spec/behaviour.md, Deletions.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "The payload key the record arrived under, e.g. nutrition"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "The uuid the record was delivered with"
+          }
+        },
+        "required": [
+          "type",
+          "uuid"
+        ]
+      }
+    },
+    "deletions_unavailable": {
+      "type": "array",
+      "description": "Payload keys of the types whose deletions this payload cannot vouch for, for instance because the platform's change feed for the type expired or did not answer in time. Deletions of these types may be missing.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "records_outside_window": {
+      "type": "object",
+      "description": "Android only. Per payload key, records that a source wrote or edited since the previous sync with a timestamp before the range this sync read (read_from in _diagnostics), so they are not in the payload: for instance a watch that uploads after more than a week away from the phone. A backfill of from to until sends them. Absent when there are none.",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "description": "How many such changes Health Connect reported"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Timestamp of the oldest of them"
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Where the range the sync read started (read_from in _diagnostics), not the time of the newest such record"
+          }
+        },
+        "required": [
+          "count",
+          "from",
+          "until"
+        ]
+      }
+    },
+    "test": {
+      "const": true,
+      "description": "Present, and true, only on a test ping: a POST that proves the address and the secret work and carries no records, only timestamp, app_version, source, message and a writeback block with answer alone. Sent on request in the app and right after pairing."
+    },
+    "message": {
+      "type": "string",
+      "description": "Human readable text of a test ping; absent on every other payload"
+    },
+    "backfill": {
+      "type": "boolean",
+      "description": "True on payloads from a one-time history export; absent on ordinary syncs"
+    },
+    "window_start": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Backfill only: start of the window this payload belongs to. Windows are 72 hours long (the last one can be shorter), the first starting the chosen length (30 days to 5 years) before the moment the backfill started, or at the oldest record for all history, so their bounds fall at that time of day, not at midnight"
+    },
+    "window_end": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Backfill only: end of the window this payload belongs to; the last window ends at the moment the backfill started"
+    },
+    "window_complete": {
+      "type": "boolean",
+      "description": "Backfill only: true on the last payload of a window when every record the phone holds for that window, of every type the window read, has now been sent. False while more payloads of the window follow, or when the backfill stopped at this window and will send it again. Always false from iOS. What a receiver may conclude: spec/behaviour.md, Backfill."
+    },
+    "_diagnostics": {
+      "type": "object",
+      "description": "Android only. Per payload key, what Health Connect returned for each type this payload read. Present on Health Connect payloads that carry records and on the payload of an empty backfill window; absent on Screen Time payloads, test pings, heartbeats and payloads that carry only deletions. A payload after the first of one sync has entries only for the types still draining a backlog.",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "permission_granted": {
+            "type": "boolean"
+          },
+          "page_count": {
+            "type": "integer",
+            "description": "Pages Health Connect returned"
+          },
+          "raw_record_count": {
+            "type": "integer",
+            "description": "Records Health Connect returned for the read range, before the watermark filter; samples for heart rate, speed, power, the two cadences and skin temperature"
+          },
+          "raw_min_time": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Oldest timestamp among those records"
+          },
+          "raw_max_time": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Newest timestamp among those records"
+          },
+          "raw_latest_modified_time": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Newest modification time among those records"
+          },
+          "filtered_record_count": {
+            "type": "integer",
+            "description": "Records delivered in this payload"
+          },
+          "min_time": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Oldest timestamp among the delivered records"
+          },
+          "max_time": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Newest timestamp among the delivered records"
+          },
+          "last_sync": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The watermark this read filtered against"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the type was not read, or was read only in part; null otherwise"
+          },
+          "own_records_skipped": {
+            "type": "integer",
+            "description": "Records the app wrote itself from a signed answer (spec/answers.md) that were left out of the payload"
+          },
+          "read_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Where the read range started"
+          },
+          "lookback_gap_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null unless the phone did not sync for so long that the range could not reach back far enough: records timestamped from here up to read_from that were written or edited in that time were not read, and a backfill of that range sends them"
+          }
+        },
+        "additionalProperties": true
+      }
+    },
+    "writeback": {
+      "type": "object",
+      "description": "The request side of the optional signed answer protocol, described in spec/answers.md. On Android health payloads to the one receiver that answers: what the phone can write and the outcome of what the receiver sent last time. A test ping, from either app, carries the block with answer alone. Absent on every other payload. A receiver that does not implement answers ignores it.",
+      "properties": {
+        "answer": {
+          "type": "string",
+          "description": "The form the app asks the answer in. \"body\" asks for the answer as text inside the body with its signature next to it, for routes that drop the X-Signature header of an answer. Android 1.32.0 and later, iOS 1.13.0 and later."
+        },
+        "protocol": {
+          "const": 1
+        },
+        "types": {
+          "type": "array",
+          "description": "The types switched on and permitted; the receiver sends readings of these only",
+          "items": {
+            "enum": [
+              "weight",
+              "height",
+              "body_fat",
+              "lean_body_mass",
+              "bone_mass",
+              "body_water_mass",
+              "blood_pressure"
+            ]
+          }
+        },
+        "history": {
+          "type": "boolean",
+          "description": "True when the phone accepts measurements older than 30 days"
+        },
+        "ack": {
+          "type": "array",
+          "description": "Ids of readings written since the previous request",
+          "items": {
+            "type": "string"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "description": "Readings not written, each with a code; never a value",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "code": {
+                "enum": [
+                  "permission_denied",
+                  "unsupported_type",
+                  "out_of_range",
+                  "too_old",
+                  "invalid",
+                  "rate_limited",
+                  "hc_unavailable"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "code"
+            ]
+          }
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "protocol",
+            "types",
+            "history",
+            "ack",
+            "failed"
+          ]
+        },
+        {
+          "description": "The block of a test ping: the form of the answer and nothing else",
+          "properties": {
+            "answer": {}
+          },
+          "required": [
+            "answer"
+          ],
+          "additionalProperties": true
+        }
+      ]
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "description": "A raw record, or an aggregate when this series has a resolution set",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "count": {
+                "type": "integer"
+              },
+              "start_time": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "end_time": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "source": {
+                "type": "string",
+                "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+              },
+              "uuid": {
+                "type": "string",
+                "description": "Stable record id, the key to deduplicate on: Health Connect's record id on Android, the HealthKit sample's UUID on iOS"
+              },
+              "metadata": {
+                "$ref": "#/definitions/recordMetadata"
+              }
+            },
+            "required": [
+              "count",
+              "start_time",
+              "end_time"
+            ],
+            "additionalProperties": true
+          },
+          {
+            "type": "object",
+            "properties": {
+              "bucket_start": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Start of the window, aligned to the clock in UTC"
+              },
+              "bucket_end": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "sample_count": {
+                "type": "integer",
+                "description": "Records that went into this window, so a receiver can tell a sparse bucket from a full one"
+              },
+              "total": {
+                "type": "number"
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "complete": {
+                "type": "boolean",
+                "const": true,
+                "description": "Present when the bucket holds every record the window had when it was built: replace a stored window with it. Absent: combine it with the stored window. Only accumulated series carry it."
+              }
+            },
+            "required": [
+              "bucket_start",
+              "bucket_end",
+              "sample_count",
+              "total"
+            ],
+            "additionalProperties": true
+          }
+        ]
+      }
+    },
+    "sleep": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "session_end_time": {
+            "type": "string",
+            "format": "date-time",
+            "description": "End of the session; its start is session_end_time minus duration_seconds"
+          },
+          "duration_seconds": {
+            "type": "integer"
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "stage": {
+                  "type": "string",
+                  "description": "Android: unknown, awake, sleeping, out_of_bed, light, deep, rem or awake_in_bed. iOS: unknown, awake, sleeping, light, deep, rem or in_bed, where in_bed is the time in bed around the stages and not a stage itself."
+                },
+                "start_time": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "end_time": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "duration_seconds": {
+                  "type": "integer"
+                },
+                "uuid": {
+                  "type": "string",
+                  "description": "iOS only: the UUID of the stage's HealthKit sample. A sleep deletion from iOS names this uuid."
+                },
+                "source": {
+                  "type": "string",
+                  "description": "iOS only: the name of the app or device that wrote the stage's sample"
+                }
+              },
+              "required": [
+                "stage",
+                "start_time",
+                "end_time"
+              ],
+              "additionalProperties": true
+            },
+            "description": "The stages of the session. Android sends an empty array for a session without stages."
+          },
+          "source": {
+            "type": "string",
+            "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "Id of the session. Android: Health Connect's record id. iOS: derived from the session's earliest stage; it stays the same while a night grows at its end and changes when an earlier stage appears or the earliest is deleted, see spec/behaviour.md, Sleep."
+          },
+          "metadata": {
+            "$ref": "#/definitions/recordMetadata"
+          }
+        },
+        "required": [
+          "session_end_time",
+          "duration_seconds"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "heart_rate": {
+      "type": "array",
+      "items": {
+        "description": "A raw record, or an aggregate when this series has a resolution set",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "bpm": {
+                "type": "integer"
+              },
+              "time": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "source": {
+                "type": "string",
+                "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+              },
+              "uuid": {
+                "type": "string",
+                "description": "Android: <record id>#<sample time in epoch milliseconds>, since one Health Connect record holds many samples, and a deletion names the record id. iOS: the HealthKit sample's UUID."
+              },
+              "metadata": {
+                "$ref": "#/definitions/recordMetadata"
+              }
+            },
+            "required": [
+              "bpm",
+              "time"
+            ],
+            "additionalProperties": true
+          },
+          {
+            "type": "object",
+            "properties": {
+              "bucket_start": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Start of the window, aligned to the clock in UTC"
+              },
+              "bucket_end": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "sample_count": {
+                "type": "integer",
+                "description": "Records that went into this window, so a receiver can tell a sparse bucket from a full one"
+              },
+              "avg": {
+                "type": "number"
+              },
+              "min": {
+                "type": "number"
+              },
+              "max": {
+                "type": "number"
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "complete": {
+                "type": "boolean",
+                "const": true,
+                "description": "Present when the bucket holds every record the window had when it was built: replace a stored window with it. Absent: combine it with the stored window. Only accumulated series carry it."
+              }
+            },
+            "required": [
+              "bucket_start",
+              "bucket_end",
+              "sample_count",
+              "avg",
+              "min",
+              "max"
+            ],
+            "additionalProperties": true
+          }
+        ]
+      }
+    },
+    "distance": {
+      "type": "array",
+      "items": {
+        "description": "A raw record, or an aggregate when this series has a resolution set",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "meters": {
+                "type": "number"
+              },
+              "start_time": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "end_time": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "source": {
+                "type": "string",
+                "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+              },
+              "uuid": {
+                "type": "string",
+                "description": "Stable record id, the key to deduplicate on: Health Connect's record id on Android, the HealthKit sample's UUID on iOS"
+              },
+              "metadata": {
+                "$ref": "#/definitions/recordMetadata"
+              }
+            },
+            "required": [
+              "meters",
+              "start_time",
+              "end_time"
+            ],
+            "additionalProperties": true
+          },
+          {
+            "type": "object",
+            "properties": {
+              "bucket_start": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Start of the window, aligned to the clock in UTC"
+              },
+              "bucket_end": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "sample_count": {
+                "type": "integer",
+                "description": "Records that went into this window, so a receiver can tell a sparse bucket from a full one"
+              },
+              "total": {
+                "type": "number"
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "complete": {
+                "type": "boolean",
+                "const": true,
+                "description": "Present when the bucket holds every record the window had when it was built: replace a stored window with it. Absent: combine it with the stored window. Only accumulated series carry it."
+              }
+            },
+            "required": [
+              "bucket_start",
+              "bucket_end",
+              "sample_count",
+              "total"
+            ],
+            "additionalProperties": true
+          }
+        ]
+      }
+    },
+    "speed": {
+      "type": "array",
+      "items": {
+        "description": "A raw record, or an aggregate when this series has a resolution set",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "meters_per_second": {
+                "type": "number",
+                "description": "Speed in metres per second, one sample of a Health Connect SpeedRecord"
+              },
+              "time": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "source": {
+                "type": "string",
+                "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+              },
+              "uuid": {
+                "type": "string",
+                "description": "<record id>#<sample time in epoch milliseconds>: one Health Connect record holds many samples, and a deletion names the record id"
+              },
+              "metadata": {
+                "$ref": "#/definitions/recordMetadata"
+              }
+            },
+            "required": [
+              "meters_per_second",
+              "time"
+            ],
+            "additionalProperties": true
+          },
+          {
+            "type": "object",
+            "properties": {
+              "bucket_start": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Start of the window, aligned to the clock in UTC"
+              },
+              "bucket_end": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "sample_count": {
+                "type": "integer",
+                "description": "Records that went into this window, so a receiver can tell a sparse bucket from a full one"
+              },
+              "avg": {
+                "type": "number"
+              },
+              "min": {
+                "type": "number"
+              },
+              "max": {
+                "type": "number"
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "complete": {
+                "type": "boolean",
+                "const": true,
+                "description": "Present when the bucket holds every record the window had when it was built: replace a stored window with it. Absent: combine it with the stored window. Only accumulated series carry it."
+              }
+            },
+            "required": [
+              "bucket_start",
+              "bucket_end",
+              "sample_count",
+              "avg",
+              "min",
+              "max"
+            ],
+            "additionalProperties": true
+          }
+        ]
+      },
+      "description": "Android only. Speed samples, as running and cycling apps write them during a workout. One object per sample."
+    },
+    "floors_climbed": {
+      "type": "array",
+      "items": {
+        "description": "A raw record, or an aggregate when this series has a resolution set",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "floors": {
+                "type": "number",
+                "description": "Floors climbed between start_time and end_time. A decimal number: Health Connect and HealthKit both hold it as one."
+              },
+              "start_time": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "end_time": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "source": {
+                "type": "string",
+                "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+              },
+              "uuid": {
+                "type": "string",
+                "description": "Stable record id, the key to deduplicate on: Health Connect's record id on Android, the HealthKit sample's UUID on iOS"
+              },
+              "metadata": {
+                "$ref": "#/definitions/recordMetadata"
+              }
+            },
+            "required": [
+              "floors",
+              "start_time",
+              "end_time"
+            ],
+            "additionalProperties": true
+          },
+          {
+            "type": "object",
+            "properties": {
+              "bucket_start": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Start of the window, aligned to the clock in UTC"
+              },
+              "bucket_end": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "sample_count": {
+                "type": "integer",
+                "description": "Records that went into this window, so a receiver can tell a sparse bucket from a full one"
+              },
+              "total": {
+                "type": "number"
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "complete": {
+                "type": "boolean",
+                "const": true,
+                "description": "Present when the bucket holds every record the window had when it was built: replace a stored window with it. Absent: combine it with the stored window. Only accumulated series carry it."
+              }
+            },
+            "required": [
+              "bucket_start",
+              "bucket_end",
+              "sample_count",
+              "total"
+            ],
+            "additionalProperties": true
+          }
+        ]
+      }
+    },
+    "elevation_gained": {
+      "type": "array",
+      "items": {
+        "description": "A raw record, or an aggregate when this series has a resolution set",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "meters": {
+                "type": "number",
+                "description": "Elevation gained between start_time and end_time, in metres"
+              },
+              "start_time": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "end_time": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "source": {
+                "type": "string",
+                "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+              },
+              "uuid": {
+                "type": "string",
+                "description": "Stable record id, the key to deduplicate on: Health Connect's record id on Android, the HealthKit sample's UUID on iOS"
+              },
+              "metadata": {
+                "$ref": "#/definitions/recordMetadata"
+              }
+            },
+            "required": [
+              "meters",
+              "start_time",
+              "end_time"
+            ],
+            "additionalProperties": true
+          },
+          {
+            "type": "object",
+            "properties": {
+              "bucket_start": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Start of the window, aligned to the clock in UTC"
+              },
+              "bucket_end": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "sample_count": {
+                "type": "integer",
+                "description": "Records that went into this window, so a receiver can tell a sparse bucket from a full one"
+              },
+              "total": {
+                "type": "number"
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "complete": {
+                "type": "boolean",
+                "const": true,
+                "description": "Present when the bucket holds every record the window had when it was built: replace a stored window with it. Absent: combine it with the stored window. Only accumulated series carry it."
+              }
+            },
+            "required": [
+              "bucket_start",
+              "bucket_end",
+              "sample_count",
+              "total"
+            ],
+            "additionalProperties": true
+          }
+        ]
+      },
+      "description": "Android only. Elevation gained per record; descents do not subtract."
+    },
+    "wheelchair_pushes": {
+      "type": "array",
+      "items": {
+        "description": "A raw record, or an aggregate when this series has a resolution set",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "count": {
+                "type": "integer",
+                "description": "Wheelchair pushes between start_time and end_time"
+              },
+              "start_time": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "end_time": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "source": {
+                "type": "string",
+                "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+              },
+              "uuid": {
+                "type": "string",
+                "description": "Stable record id, the key to deduplicate on: Health Connect's record id on Android, the HealthKit sample's UUID on iOS"
+              },
+              "metadata": {
+                "$ref": "#/definitions/recordMetadata"
+              }
+            },
+            "required": [
+              "count",
+              "start_time",
+              "end_time"
+            ],
+            "additionalProperties": true
+          },
+          {
+            "type": "object",
+            "properties": {
+              "bucket_start": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Start of the window, aligned to the clock in UTC"
+              },
+              "bucket_end": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "sample_count": {
+                "type": "integer",
+                "description": "Records that went into this window, so a receiver can tell a sparse bucket from a full one"
+              },
+              "total": {
+                "type": "number"
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "complete": {
+                "type": "boolean",
+                "const": true,
+                "description": "Present when the bucket holds every record the window had when it was built: replace a stored window with it. Absent: combine it with the stored window. Only accumulated series carry it."
+              }
+            },
+            "required": [
+              "bucket_start",
+              "bucket_end",
+              "sample_count",
+              "total"
+            ],
+            "additionalProperties": true
+          }
+        ]
+      },
+      "description": "Android only. Wheelchair pushes per record."
+    },
+    "power": {
+      "type": "array",
+      "items": {
+        "description": "A raw record, or an aggregate when this series has a resolution set",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "watts": {
+                "type": "number",
+                "description": "Power in watts, one sample of a Health Connect PowerRecord"
+              },
+              "time": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "source": {
+                "type": "string",
+                "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+              },
+              "uuid": {
+                "type": "string",
+                "description": "<record id>#<sample time in epoch milliseconds>: one Health Connect record holds many samples, and a deletion names the record id"
+              },
+              "metadata": {
+                "$ref": "#/definitions/recordMetadata"
+              }
+            },
+            "required": [
+              "watts",
+              "time"
+            ],
+            "additionalProperties": true
+          },
+          {
+            "type": "object",
+            "properties": {
+              "bucket_start": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Start of the window, aligned to the clock in UTC"
+              },
+              "bucket_end": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "sample_count": {
+                "type": "integer",
+                "description": "Records that went into this window, so a receiver can tell a sparse bucket from a full one"
+              },
+              "avg": {
+                "type": "number"
+              },
+              "min": {
+                "type": "number"
+              },
+              "max": {
+                "type": "number"
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "complete": {
+                "type": "boolean",
+                "const": true,
+                "description": "Present when the bucket holds every record the window had when it was built: replace a stored window with it. Absent: combine it with the stored window. Only accumulated series carry it."
+              }
+            },
+            "required": [
+              "bucket_start",
+              "bucket_end",
+              "sample_count",
+              "avg",
+              "min",
+              "max"
+            ],
+            "additionalProperties": true
+          }
+        ]
+      },
+      "description": "Android only. Power samples, as a power meter or running watch writes them during a workout. One object per sample."
+    },
+    "cycling_pedaling_cadence": {
+      "type": "array",
+      "items": {
+        "description": "A raw record, or an aggregate when this series has a resolution set",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "rpm": {
+                "type": "number",
+                "description": "Pedalling cadence in revolutions per minute, one sample of a Health Connect CyclingPedalingCadenceRecord"
+              },
+              "time": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "source": {
+                "type": "string",
+                "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+              },
+              "uuid": {
+                "type": "string",
+                "description": "<record id>#<sample time in epoch milliseconds>: one Health Connect record holds many samples, and a deletion names the record id"
+              },
+              "metadata": {
+                "$ref": "#/definitions/recordMetadata"
+              }
+            },
+            "required": [
+              "rpm",
+              "time"
+            ],
+            "additionalProperties": true
+          },
+          {
+            "type": "object",
+            "properties": {
+              "bucket_start": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Start of the window, aligned to the clock in UTC"
+              },
+              "bucket_end": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "sample_count": {
+                "type": "integer",
+                "description": "Records that went into this window, so a receiver can tell a sparse bucket from a full one"
+              },
+              "avg": {
+                "type": "number"
+              },
+              "min": {
+                "type": "number"
+              },
+              "max": {
+                "type": "number"
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "complete": {
+                "type": "boolean",
+                "const": true,
+                "description": "Present when the bucket holds every record the window had when it was built: replace a stored window with it. Absent: combine it with the stored window. Only accumulated series carry it."
+              }
+            },
+            "required": [
+              "bucket_start",
+              "bucket_end",
+              "sample_count",
+              "avg",
+              "min",
+              "max"
+            ],
+            "additionalProperties": true
+          }
+        ]
+      },
+      "description": "Android only. Pedalling cadence samples. One object per sample."
+    },
+    "steps_cadence": {
+      "type": "array",
+      "items": {
+        "description": "A raw record, or an aggregate when this series has a resolution set",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "steps_per_minute": {
+                "type": "number",
+                "description": "Step cadence in steps per minute, one sample of a Health Connect StepsCadenceRecord"
+              },
+              "time": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "source": {
+                "type": "string",
+                "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+              },
+              "uuid": {
+                "type": "string",
+                "description": "<record id>#<sample time in epoch milliseconds>: one Health Connect record holds many samples, and a deletion names the record id"
+              },
+              "metadata": {
+                "$ref": "#/definitions/recordMetadata"
+              }
+            },
+            "required": [
+              "steps_per_minute",
+              "time"
+            ],
+            "additionalProperties": true
+          },
+          {
+            "type": "object",
+            "properties": {
+              "bucket_start": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Start of the window, aligned to the clock in UTC"
+              },
+              "bucket_end": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "sample_count": {
+                "type": "integer",
+                "description": "Records that went into this window, so a receiver can tell a sparse bucket from a full one"
+              },
+              "avg": {
+                "type": "number"
+              },
+              "min": {
+                "type": "number"
+              },
+              "max": {
+                "type": "number"
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "complete": {
+                "type": "boolean",
+                "const": true,
+                "description": "Present when the bucket holds every record the window had when it was built: replace a stored window with it. Absent: combine it with the stored window. Only accumulated series carry it."
+              }
+            },
+            "required": [
+              "bucket_start",
+              "bucket_end",
+              "sample_count",
+              "avg",
+              "min",
+              "max"
+            ],
+            "additionalProperties": true
+          }
+        ]
+      },
+      "description": "Android only. Step cadence samples. One object per sample."
+    },
+    "active_calories": {
+      "type": "array",
+      "items": {
+        "description": "A raw record, or an aggregate when this series has a resolution set",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "calories": {
+                "type": "number"
+              },
+              "start_time": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "end_time": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "source": {
+                "type": "string",
+                "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+              },
+              "uuid": {
+                "type": "string",
+                "description": "Stable record id, the key to deduplicate on: Health Connect's record id on Android, the HealthKit sample's UUID on iOS"
+              },
+              "metadata": {
+                "$ref": "#/definitions/recordMetadata"
+              }
+            },
+            "required": [
+              "calories",
+              "start_time",
+              "end_time"
+            ],
+            "additionalProperties": true
+          },
+          {
+            "type": "object",
+            "properties": {
+              "bucket_start": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Start of the window, aligned to the clock in UTC"
+              },
+              "bucket_end": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "sample_count": {
+                "type": "integer",
+                "description": "Records that went into this window, so a receiver can tell a sparse bucket from a full one"
+              },
+              "total": {
+                "type": "number"
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "complete": {
+                "type": "boolean",
+                "const": true,
+                "description": "Present when the bucket holds every record the window had when it was built: replace a stored window with it. Absent: combine it with the stored window. Only accumulated series carry it."
+              }
+            },
+            "required": [
+              "bucket_start",
+              "bucket_end",
+              "sample_count",
+              "total"
+            ],
+            "additionalProperties": true
+          }
+        ]
+      }
+    },
+    "total_calories": {
+      "type": "array",
+      "items": {
+        "description": "A raw record, or an aggregate when this series has a resolution set",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "calories": {
+                "type": "number"
+              },
+              "start_time": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "end_time": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "source": {
+                "type": "string",
+                "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+              },
+              "uuid": {
+                "type": "string",
+                "description": "Stable record id, the key to deduplicate on: Health Connect's record id on Android, the HealthKit sample's UUID on iOS"
+              },
+              "metadata": {
+                "$ref": "#/definitions/recordMetadata"
+              }
+            },
+            "required": [
+              "calories",
+              "start_time",
+              "end_time"
+            ],
+            "additionalProperties": true
+          },
+          {
+            "type": "object",
+            "properties": {
+              "bucket_start": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Start of the window, aligned to the clock in UTC"
+              },
+              "bucket_end": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "sample_count": {
+                "type": "integer",
+                "description": "Records that went into this window, so a receiver can tell a sparse bucket from a full one"
+              },
+              "total": {
+                "type": "number"
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "complete": {
+                "type": "boolean",
+                "const": true,
+                "description": "Present when the bucket holds every record the window had when it was built: replace a stored window with it. Absent: combine it with the stored window. Only accumulated series carry it."
+              }
+            },
+            "required": [
+              "bucket_start",
+              "bucket_end",
+              "sample_count",
+              "total"
+            ],
+            "additionalProperties": true
+          }
+        ]
+      }
+    },
+    "weight": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kilograms": {
+            "type": "number"
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string",
+            "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "Stable record id, the key to deduplicate on: Health Connect's record id on Android, the HealthKit sample's UUID on iOS"
+          },
+          "metadata": {
+            "$ref": "#/definitions/recordMetadata"
+          }
+        },
+        "required": [
+          "kilograms",
+          "time"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "height": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "meters": {
+            "type": "number"
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string",
+            "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "Stable record id, the key to deduplicate on: Health Connect's record id on Android, the HealthKit sample's UUID on iOS"
+          },
+          "metadata": {
+            "$ref": "#/definitions/recordMetadata"
+          }
+        },
+        "required": [
+          "meters",
+          "time"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "blood_pressure": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "systolic": {
+            "type": "number"
+          },
+          "diastolic": {
+            "type": "number"
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string",
+            "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "Stable record id, the key to deduplicate on: Health Connect's record id on Android, the HealthKit sample's UUID on iOS"
+          },
+          "metadata": {
+            "$ref": "#/definitions/recordMetadata"
+          }
+        },
+        "required": [
+          "systolic",
+          "diastolic",
+          "time"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "blood_glucose": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "mmol_per_liter": {
+            "type": "number"
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string",
+            "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "Stable record id, the key to deduplicate on: Health Connect's record id on Android, the HealthKit sample's UUID on iOS"
+          },
+          "metadata": {
+            "$ref": "#/definitions/recordMetadata"
+          }
+        },
+        "required": [
+          "mmol_per_liter",
+          "time"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "oxygen_saturation": {
+      "type": "array",
+      "items": {
+        "description": "A raw record, or an aggregate when this series has a resolution set",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "percentage": {
+                "type": "number"
+              },
+              "time": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "source": {
+                "type": "string",
+                "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+              },
+              "uuid": {
+                "type": "string",
+                "description": "Stable record id, the key to deduplicate on: Health Connect's record id on Android, the HealthKit sample's UUID on iOS"
+              },
+              "metadata": {
+                "$ref": "#/definitions/recordMetadata"
+              }
+            },
+            "required": [
+              "percentage",
+              "time"
+            ],
+            "additionalProperties": true
+          },
+          {
+            "type": "object",
+            "properties": {
+              "bucket_start": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Start of the window, aligned to the clock in UTC"
+              },
+              "bucket_end": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "sample_count": {
+                "type": "integer",
+                "description": "Records that went into this window, so a receiver can tell a sparse bucket from a full one"
+              },
+              "avg": {
+                "type": "number"
+              },
+              "min": {
+                "type": "number"
+              },
+              "max": {
+                "type": "number"
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "complete": {
+                "type": "boolean",
+                "const": true,
+                "description": "Present when the bucket holds every record the window had when it was built: replace a stored window with it. Absent: combine it with the stored window. Only accumulated series carry it."
+              }
+            },
+            "required": [
+              "bucket_start",
+              "bucket_end",
+              "sample_count",
+              "avg",
+              "min",
+              "max"
+            ],
+            "additionalProperties": true
+          }
+        ]
+      }
+    },
+    "body_temperature": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "celsius": {
+            "type": "number"
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string",
+            "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "Stable record id, the key to deduplicate on: Health Connect's record id on Android, the HealthKit sample's UUID on iOS"
+          },
+          "metadata": {
+            "$ref": "#/definitions/recordMetadata"
+          }
+        },
+        "required": [
+          "celsius",
+          "time"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "respiratory_rate": {
+      "type": "array",
+      "items": {
+        "description": "A raw record, or an aggregate when this series has a resolution set",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "rate": {
+                "type": "number"
+              },
+              "time": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "source": {
+                "type": "string",
+                "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+              },
+              "uuid": {
+                "type": "string",
+                "description": "Stable record id, the key to deduplicate on: Health Connect's record id on Android, the HealthKit sample's UUID on iOS"
+              },
+              "metadata": {
+                "$ref": "#/definitions/recordMetadata"
+              }
+            },
+            "required": [
+              "rate",
+              "time"
+            ],
+            "additionalProperties": true
+          },
+          {
+            "type": "object",
+            "properties": {
+              "bucket_start": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Start of the window, aligned to the clock in UTC"
+              },
+              "bucket_end": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "sample_count": {
+                "type": "integer",
+                "description": "Records that went into this window, so a receiver can tell a sparse bucket from a full one"
+              },
+              "avg": {
+                "type": "number"
+              },
+              "min": {
+                "type": "number"
+              },
+              "max": {
+                "type": "number"
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "complete": {
+                "type": "boolean",
+                "const": true,
+                "description": "Present when the bucket holds every record the window had when it was built: replace a stored window with it. Absent: combine it with the stored window. Only accumulated series carry it."
+              }
+            },
+            "required": [
+              "bucket_start",
+              "bucket_end",
+              "sample_count",
+              "avg",
+              "min",
+              "max"
+            ],
+            "additionalProperties": true
+          }
+        ]
+      }
+    },
+    "resting_heart_rate": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "bpm": {
+            "type": "integer"
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string",
+            "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "Stable record id, the key to deduplicate on: Health Connect's record id on Android, the HealthKit sample's UUID on iOS"
+          },
+          "metadata": {
+            "$ref": "#/definitions/recordMetadata"
+          }
+        },
+        "required": [
+          "bpm",
+          "time"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "exercise": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "Android: Health Connect's ExerciseSessionRecord exercise type constant as a decimal string, such as \"56\" (running) or \"79\" (walking). iOS: the HealthKit activity in snake_case, such as \"running\". Every value: spec/exercise-types.md."
+          },
+          "name": {
+            "type": "string",
+            "description": "Android: Health Connect's name for the exercise type constant in lower case, such as \"running\" (56) or \"high_intensity_interval_training\" (36). Left out for a type from a newer Health Connect than the app knows."
+          },
+          "title": {
+            "type": "string",
+            "description": "Android: what the user or the recording app called the session, such as \"Leg day\". Left out when it wrote none."
+          },
+          "start_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "duration_seconds": {
+            "type": "integer"
+          },
+          "source": {
+            "type": "string",
+            "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "Stable record id, the key to deduplicate on: Health Connect's record id on Android, the HealthKit sample's UUID on iOS"
+          },
+          "metadata": {
+            "$ref": "#/definitions/recordMetadata"
+          },
+          "kcal": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Active energy of the session in kcal. Android: what the app that wrote the session recorded between start_time and end_time, rounded to 2 decimals. iOS: HealthKit's own figure for the workout. Left out when there is none, when the total is 0 on Android, or when the user does not send active calories; never 0."
+          },
+          "meters": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Distance of the session in meters. Android: what the app that wrote the session recorded between start_time and end_time, rounded to 3 decimals. iOS: the workout's distance of the kind that belongs to the activity. Left out when there is none, when the total is 0 on Android, or when the user does not send distance; never 0."
+          },
+          "segments": {
+            "type": "array",
+            "description": "Android only. What the recording app wrote inside the session, one object per exercise or set. Left out when it wrote none.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "description": "Health Connect's ExerciseSegment segment type constant as a decimal string, such as \"51\" (squat) or \"44\" (rest)."
+                },
+                "start_time": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "end_time": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "repetitions": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Left out when the app wrote none."
+                }
+              },
+              "required": [
+                "type",
+                "start_time",
+                "end_time"
+              ],
+              "additionalProperties": true
+            }
+          },
+          "laps": {
+            "type": "array",
+            "description": "Android only. The session's laps as the recording app wrote them. Left out when it wrote none.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start_time": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "end_time": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "meters": {
+                  "type": "number",
+                  "description": "The lap's length; left out when the app wrote none."
+                }
+              },
+              "required": [
+                "start_time",
+                "end_time"
+              ],
+              "additionalProperties": true
+            }
+          }
+        },
+        "required": [
+          "type",
+          "start_time",
+          "end_time"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "planned_exercise": {
+      "type": "array",
+      "description": "Android only. Workouts a training app planned, from Health Connect's PlannedExerciseSessionRecord.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "Health Connect's exercise type constant as a decimal string, the same numbers an exercise session carries, such as \"56\" (running)."
+          },
+          "name": {
+            "type": "string",
+            "description": "Health Connect's name for the exercise type constant in lower case, as in exercise. Left out for a type from a newer Health Connect than the app knows."
+          },
+          "title": {
+            "type": "string",
+            "description": "What the planning app called the workout. Left out when it wrote none."
+          },
+          "notes": {
+            "type": "string",
+            "description": "Notes the planning app wrote. Left out when it wrote none."
+          },
+          "start_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "duration_seconds": {
+            "type": "integer"
+          },
+          "has_explicit_time": {
+            "type": "boolean",
+            "description": "False when the plan only names a day: start_time is then noon of that day on the phone, and end_time the planned duration later."
+          },
+          "completed_exercise_uuid": {
+            "type": "string",
+            "description": "The uuid of the exercise session that completed this plan. Left out until there is one."
+          },
+          "source": {
+            "type": "string",
+            "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "Stable record id, the key to deduplicate on: Health Connect's record id on Android, the HealthKit sample's UUID on iOS"
+          },
+          "metadata": {
+            "$ref": "#/definitions/recordMetadata"
+          },
+          "blocks": {
+            "type": "array",
+            "description": "The parts of the workout, in order. Left out when the plan has none.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repetitions": {
+                  "type": "integer",
+                  "description": "How many times the block is done"
+                },
+                "description": {
+                  "type": "string",
+                  "description": "Left out when the app wrote none."
+                },
+                "steps": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "description": "Health Connect's ExerciseSegment segment type constant as a decimal string, as in an exercise session's segments."
+                      },
+                      "phase": {
+                        "type": "string",
+                        "enum": [
+                          "warmup",
+                          "rest",
+                          "active",
+                          "cooldown",
+                          "recovery",
+                          "unknown"
+                        ]
+                      },
+                      "description": {
+                        "type": "string",
+                        "description": "Left out when the app wrote none."
+                      },
+                      "completion_goal": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "distance",
+                              "duration",
+                              "distance_and_duration",
+                              "steps",
+                              "repetitions",
+                              "active_calories",
+                              "total_calories",
+                              "manual",
+                              "unknown"
+                            ],
+                            "description": "What ends the step. distance carries meters, duration seconds, distance_and_duration both, steps steps, repetitions repetitions, active_calories and total_calories calories in kilocalories; manual (the user ends it) and unknown carry nothing."
+                          },
+                          "meters": {
+                            "type": "number"
+                          },
+                          "seconds": {
+                            "type": "integer"
+                          },
+                          "steps": {
+                            "type": "integer"
+                          },
+                          "repetitions": {
+                            "type": "integer"
+                          },
+                          "calories": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "type"
+                        ],
+                        "additionalProperties": true
+                      },
+                      "performance_targets": {
+                        "type": "array",
+                        "description": "Left out when the step has none.",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "type": "string",
+                              "enum": [
+                                "heart_rate",
+                                "speed",
+                                "power",
+                                "cadence",
+                                "weight",
+                                "rate_of_perceived_exertion",
+                                "amrap",
+                                "unknown"
+                              ],
+                              "description": "What to hold during the step. heart_rate carries min_bpm and max_bpm, speed min_meters_per_second and max_meters_per_second, power min_watts and max_watts, cadence min_per_minute and max_per_minute, weight kilograms, rate_of_perceived_exertion rpe (0 to 10); amrap (as many repetitions as possible) and unknown carry nothing."
+                            },
+                            "min_bpm": {
+                              "type": "number"
+                            },
+                            "max_bpm": {
+                              "type": "number"
+                            },
+                            "min_meters_per_second": {
+                              "type": "number"
+                            },
+                            "max_meters_per_second": {
+                              "type": "number"
+                            },
+                            "min_watts": {
+                              "type": "number"
+                            },
+                            "max_watts": {
+                              "type": "number"
+                            },
+                            "min_per_minute": {
+                              "type": "number"
+                            },
+                            "max_per_minute": {
+                              "type": "number"
+                            },
+                            "kilograms": {
+                              "type": "number"
+                            },
+                            "rpe": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "type"
+                          ],
+                          "additionalProperties": true
+                        }
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "phase",
+                      "completion_goal"
+                    ],
+                    "additionalProperties": true
+                  }
+                }
+              },
+              "required": [
+                "repetitions",
+                "steps"
+              ],
+              "additionalProperties": true
+            }
+          }
+        },
+        "required": [
+          "type",
+          "start_time",
+          "end_time",
+          "has_explicit_time"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "hydration": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "liters": {
+            "type": "number"
+          },
+          "start_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string",
+            "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "Stable record id, the key to deduplicate on: Health Connect's record id on Android, the HealthKit sample's UUID on iOS"
+          },
+          "metadata": {
+            "$ref": "#/definitions/recordMetadata"
+          }
+        },
+        "required": [
+          "liters",
+          "start_time",
+          "end_time"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "nutrition": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "calories": {
+            "type": "number"
+          },
+          "protein_grams": {
+            "type": "number"
+          },
+          "carbs_grams": {
+            "type": "number"
+          },
+          "fat_grams": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string",
+            "description": "Food or drink name as written by the source app"
+          },
+          "meal_type": {
+            "type": "string",
+            "enum": [
+              "breakfast",
+              "lunch",
+              "dinner",
+              "snack",
+              "unknown"
+            ]
+          },
+          "energy_from_fat_kcal": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Energy from fat in kilocalories; omitted when the source app did not write it"
+          },
+          "dietary_fibre_g": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Dietary fiber in grams; omitted when the source app did not write it"
+          },
+          "sugars_g": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Sugars in grams; omitted when the source app did not write it"
+          },
+          "saturated_fat_g": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Saturated fat in grams; omitted when the source app did not write it"
+          },
+          "monounsaturated_fat_g": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Monounsaturated fat in grams; omitted when the source app did not write it"
+          },
+          "polyunsaturated_fat_g": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Polyunsaturated fat in grams; omitted when the source app did not write it"
+          },
+          "unsaturated_fat_g": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Unsaturated fat in grams; omitted when the source app did not write it"
+          },
+          "trans_fat_g": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Trans fat in grams; omitted when the source app did not write it"
+          },
+          "cholesterol_mg": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Cholesterol in milligrams; omitted when the source app did not write it"
+          },
+          "sodium_mg": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Sodium in milligrams; omitted when the source app did not write it"
+          },
+          "potassium_mg": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Potassium in milligrams; omitted when the source app did not write it"
+          },
+          "calcium_mg": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Calcium in milligrams; omitted when the source app did not write it"
+          },
+          "chloride_mg": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Chloride in milligrams; omitted when the source app did not write it"
+          },
+          "chromium_mcg": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Chromium in micrograms; omitted when the source app did not write it"
+          },
+          "copper_mg": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Copper in milligrams; omitted when the source app did not write it"
+          },
+          "iodine_mcg": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Iodine in micrograms; omitted when the source app did not write it"
+          },
+          "iron_mg": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Iron in milligrams; omitted when the source app did not write it"
+          },
+          "magnesium_mg": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Magnesium in milligrams; omitted when the source app did not write it"
+          },
+          "manganese_mg": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Manganese in milligrams; omitted when the source app did not write it"
+          },
+          "molybdenum_mcg": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Molybdenum in micrograms; omitted when the source app did not write it"
+          },
+          "phosphorus_mg": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Phosphorus in milligrams; omitted when the source app did not write it"
+          },
+          "selenium_mcg": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Selenium in micrograms; omitted when the source app did not write it"
+          },
+          "zinc_mg": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Zinc in milligrams; omitted when the source app did not write it"
+          },
+          "vitamin_a_mcg": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Vitamin A in micrograms; omitted when the source app did not write it"
+          },
+          "vitamin_b6_mg": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Vitamin B6 in milligrams; omitted when the source app did not write it"
+          },
+          "vitamin_b12_mcg": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Vitamin B12 in micrograms; omitted when the source app did not write it"
+          },
+          "vitamin_c_mg": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Vitamin C in milligrams; omitted when the source app did not write it"
+          },
+          "vitamin_d_mcg": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Vitamin D in micrograms; omitted when the source app did not write it"
+          },
+          "vitamin_e_mg": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Vitamin E in milligrams; omitted when the source app did not write it"
+          },
+          "vitamin_k_mcg": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Vitamin K in micrograms; omitted when the source app did not write it"
+          },
+          "thiamin_mg": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Thiamin in milligrams; omitted when the source app did not write it"
+          },
+          "riboflavin_mg": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Riboflavin in milligrams; omitted when the source app did not write it"
+          },
+          "niacin_mg": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Niacin in milligrams; omitted when the source app did not write it"
+          },
+          "pantothenic_acid_mg": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Pantothenic acid in milligrams; omitted when the source app did not write it"
+          },
+          "biotin_mcg": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Biotin in micrograms; omitted when the source app did not write it"
+          },
+          "folate_mcg": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Folate in micrograms; omitted when the source app did not write it"
+          },
+          "folic_acid_mcg": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Folic acid in micrograms; omitted when the source app did not write it"
+          },
+          "caffeine_mg": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Caffeine in milligrams; omitted when the source app did not write it"
+          },
+          "start_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string",
+            "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "Stable record id, the key to deduplicate on: Health Connect's record id on Android, the HealthKit sample's UUID on iOS"
+          },
+          "metadata": {
+            "$ref": "#/definitions/recordMetadata"
+          }
+        },
+        "required": [
+          "start_time",
+          "end_time"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "mindfulness": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The session's title; absent when the source wrote none"
+          },
+          "start_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "duration_seconds": {
+            "type": "integer"
+          },
+          "source": {
+            "type": "string",
+            "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "Stable record id, the key to deduplicate on: Health Connect's record id on Android, the HealthKit sample's UUID on iOS"
+          },
+          "metadata": {
+            "$ref": "#/definitions/recordMetadata"
+          }
+        },
+        "required": [
+          "start_time",
+          "end_time"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "body_fat": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "percentage": {
+            "type": "number"
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string",
+            "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "Stable record id, the key to deduplicate on: Health Connect's record id on Android, the HealthKit sample's UUID on iOS"
+          },
+          "metadata": {
+            "$ref": "#/definitions/recordMetadata"
+          }
+        },
+        "required": [
+          "percentage",
+          "time"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "lean_body_mass": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kilograms": {
+            "type": "number"
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string",
+            "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "Stable record id, the key to deduplicate on: Health Connect's record id on Android, the HealthKit sample's UUID on iOS"
+          },
+          "metadata": {
+            "$ref": "#/definitions/recordMetadata"
+          }
+        },
+        "required": [
+          "kilograms",
+          "time"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "bone_mass": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kilograms": {
+            "type": "number"
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string",
+            "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "Stable record id, the key to deduplicate on: Health Connect's record id on Android, the HealthKit sample's UUID on iOS"
+          },
+          "metadata": {
+            "$ref": "#/definitions/recordMetadata"
+          }
+        },
+        "required": [
+          "kilograms",
+          "time"
+        ],
+        "additionalProperties": true
+      },
+      "description": "Android only. Bone mass."
+    },
+    "body_water_mass": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kilograms": {
+            "type": "number"
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string",
+            "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "Stable record id, the key to deduplicate on: Health Connect's record id on Android, the HealthKit sample's UUID on iOS"
+          },
+          "metadata": {
+            "$ref": "#/definitions/recordMetadata"
+          }
+        },
+        "required": [
+          "kilograms",
+          "time"
+        ],
+        "additionalProperties": true
+      },
+      "description": "Android only. Body water mass."
+    },
+    "heart_rate_variability": {
+      "type": "array",
+      "items": {
+        "description": "A raw record, or an aggregate when this series has a resolution set",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "heart_rate_variability_millis": {
+                "type": "number"
+              },
+              "time": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "source": {
+                "type": "string",
+                "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+              },
+              "uuid": {
+                "type": "string",
+                "description": "Stable record id, the key to deduplicate on: Health Connect's record id on Android, the HealthKit sample's UUID on iOS"
+              },
+              "metadata": {
+                "$ref": "#/definitions/recordMetadata"
+              }
+            },
+            "required": [
+              "heart_rate_variability_millis",
+              "time"
+            ],
+            "additionalProperties": true
+          },
+          {
+            "type": "object",
+            "properties": {
+              "bucket_start": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Start of the window, aligned to the clock in UTC"
+              },
+              "bucket_end": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "sample_count": {
+                "type": "integer",
+                "description": "Records that went into this window, so a receiver can tell a sparse bucket from a full one"
+              },
+              "avg": {
+                "type": "number"
+              },
+              "min": {
+                "type": "number"
+              },
+              "max": {
+                "type": "number"
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "complete": {
+                "type": "boolean",
+                "const": true,
+                "description": "Present when the bucket holds every record the window had when it was built: replace a stored window with it. Absent: combine it with the stored window. Only accumulated series carry it."
+              }
+            },
+            "required": [
+              "bucket_start",
+              "bucket_end",
+              "sample_count",
+              "avg",
+              "min",
+              "max"
+            ],
+            "additionalProperties": true
+          }
+        ]
+      }
+    },
+    "menstruation_period": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "start_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string",
+            "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "Stable record id, the key to deduplicate on: Health Connect's record id on Android, the HealthKit sample's UUID on iOS"
+          },
+          "metadata": {
+            "$ref": "#/definitions/recordMetadata"
+          }
+        },
+        "required": [
+          "start_time",
+          "end_time"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "menstruation_flow": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "flow": {
+            "enum": [
+              "light",
+              "medium",
+              "heavy",
+              "unknown"
+            ]
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string",
+            "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "Stable record id, the key to deduplicate on: Health Connect's record id on Android, the HealthKit sample's UUID on iOS"
+          },
+          "metadata": {
+            "$ref": "#/definitions/recordMetadata"
+          }
+        },
+        "required": [
+          "flow",
+          "time"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "basal_metabolic_rate": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kilocalories_per_day": {
+            "type": "number"
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string",
+            "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "Stable record id, the key to deduplicate on: Health Connect's record id on Android, the HealthKit sample's UUID on iOS"
+          },
+          "metadata": {
+            "$ref": "#/definitions/recordMetadata"
+          }
+        },
+        "required": [
+          "kilocalories_per_day",
+          "time"
+        ],
+        "additionalProperties": true
+      },
+      "description": "Android only. Basal metabolic rate."
+    },
+    "vo2_max": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "vo2_ml_per_min_per_kg": {
+            "type": "number"
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string",
+            "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "Stable record id, the key to deduplicate on: Health Connect's record id on Android, the HealthKit sample's UUID on iOS"
+          },
+          "metadata": {
+            "$ref": "#/definitions/recordMetadata"
+          }
+        },
+        "required": [
+          "vo2_ml_per_min_per_kg",
+          "time"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "skin_temperature": {
+      "type": "array",
+      "items": {
+        "description": "A raw record, or an aggregate when this series has a resolution set",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "delta_celsius": {
+                "type": "number"
+              },
+              "baseline_celsius": {
+                "type": "number"
+              },
+              "time": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "source": {
+                "type": "string",
+                "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+              },
+              "uuid": {
+                "type": "string",
+                "description": "<record id>#<sample time in epoch milliseconds>: one Health Connect record holds many samples, and a deletion names the record id"
+              },
+              "metadata": {
+                "$ref": "#/definitions/recordMetadata"
+              }
+            },
+            "required": [
+              "delta_celsius",
+              "time"
+            ],
+            "additionalProperties": true
+          },
+          {
+            "type": "object",
+            "properties": {
+              "bucket_start": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Start of the window, aligned to the clock in UTC"
+              },
+              "bucket_end": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "sample_count": {
+                "type": "integer",
+                "description": "Records that went into this window, so a receiver can tell a sparse bucket from a full one"
+              },
+              "avg": {
+                "type": "number"
+              },
+              "min": {
+                "type": "number"
+              },
+              "max": {
+                "type": "number"
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "complete": {
+                "type": "boolean",
+                "const": true,
+                "description": "Present when the bucket holds every record the window had when it was built: replace a stored window with it. Absent: combine it with the stored window. Only accumulated series carry it."
+              }
+            },
+            "required": [
+              "bucket_start",
+              "bucket_end",
+              "sample_count",
+              "avg",
+              "min",
+              "max"
+            ],
+            "additionalProperties": true
+          }
+        ]
+      },
+      "description": "Android only. Skin temperature as a change against a baseline. One object per sample."
+    },
+    "basal_body_temperature": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "celsius": {
+            "type": "number"
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string",
+            "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "Stable record id, the key to deduplicate on: Health Connect's record id on Android, the HealthKit sample's UUID on iOS"
+          },
+          "metadata": {
+            "$ref": "#/definitions/recordMetadata"
+          }
+        },
+        "required": [
+          "celsius",
+          "time"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "intermenstrual_bleeding": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string",
+            "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "Stable record id, the key to deduplicate on: Health Connect's record id on Android, the HealthKit sample's UUID on iOS"
+          },
+          "metadata": {
+            "$ref": "#/definitions/recordMetadata"
+          }
+        },
+        "required": [
+          "time"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "ovulation_test": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "enum": [
+              "positive",
+              "high",
+              "negative",
+              "inconclusive",
+              "unknown"
+            ]
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string",
+            "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "Stable record id, the key to deduplicate on: Health Connect's record id on Android, the HealthKit sample's UUID on iOS"
+          },
+          "metadata": {
+            "$ref": "#/definitions/recordMetadata"
+          }
+        },
+        "required": [
+          "result",
+          "time"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "cervical_mucus": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "appearance": {
+            "enum": [
+              "dry",
+              "sticky",
+              "creamy",
+              "watery",
+              "egg_white",
+              "unusual",
+              "unknown"
+            ]
+          },
+          "sensation": {
+            "enum": [
+              "light",
+              "medium",
+              "heavy",
+              "unknown"
+            ]
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string",
+            "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "Stable record id, the key to deduplicate on: Health Connect's record id on Android, the HealthKit sample's UUID on iOS"
+          },
+          "metadata": {
+            "$ref": "#/definitions/recordMetadata"
+          }
+        },
+        "required": [
+          "appearance",
+          "sensation",
+          "time"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "sexual_activity": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "protection_used": {
+            "enum": [
+              "protected",
+              "unprotected",
+              "unknown"
+            ]
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string",
+            "description": "What wrote the record: on Android the package name of the app that wrote it to Health Connect, on iOS the name Apple Health gives the app or device (HKSource.name)"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "Stable record id, the key to deduplicate on: Health Connect's record id on Android, the HealthKit sample's UUID on iOS"
+          },
+          "metadata": {
+            "$ref": "#/definitions/recordMetadata"
+          }
+        },
+        "required": [
+          "protection_used",
+          "time"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "activity_rings": {
+      "type": "array",
+      "description": "iOS only. The Activity rings, one object per local day in the phone's time zone: what each ring reached and its goal, from Apple Health's own activity summary. A day is known by its date and carries no uuid and no source; the same day comes again whenever it changed, so replace what is stored for that date. Never named in deleted_records.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "The phone's local day, as in daily_totals"
+          },
+          "move_kcal": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Active energy of the Move ring in kcal, rounded to 2 decimals"
+          },
+          "move_goal_kcal": {
+            "type": "number",
+            "minimum": 0,
+            "description": "The Move goal in kcal. Left out when Apple Health has none."
+          },
+          "move_minutes": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Move minutes, sent instead of move_kcal by a Watch that counts the Move ring in minutes"
+          },
+          "move_goal_minutes": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The Move goal in minutes, sent instead of move_goal_kcal"
+          },
+          "exercise_minutes": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Minutes of the Exercise ring"
+          },
+          "exercise_goal_minutes": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The Exercise goal in minutes"
+          },
+          "stand_hours": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Hours of the Stand ring"
+          },
+          "stand_goal_hours": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The Stand goal in hours"
+          },
+          "paused": {
+            "type": "boolean",
+            "const": true,
+            "description": "Present on a day the rings were paused (iOS 18 and later)"
+          }
+        },
+        "required": [
+          "date"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "time_in_daylight": {
+      "type": "array",
+      "description": "iOS only. Time in daylight as an Apple Watch measured it.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "minutes": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Minutes in daylight between start_time and end_time, rounded to 1 decimal"
+          },
+          "start_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string",
+            "description": "Name of the app or device that wrote the sample to Apple Health"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "The HealthKit sample's UUID, stable for the life of the record"
+          }
+        },
+        "required": [
+          "minutes",
+          "start_time",
+          "end_time"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "walking_speed": {
+      "type": "array",
+      "description": "iOS only. Walking speed as an iPhone measures it. Not the speed key, which is the speed during a workout.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "meters_per_second": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Walking speed on flat ground between start_time and end_time, rounded to 3 decimals"
+          },
+          "start_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string",
+            "description": "Name of the app or device that wrote the sample to Apple Health"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "The HealthKit sample's UUID, stable for the life of the record"
+          }
+        },
+        "required": [
+          "meters_per_second",
+          "start_time",
+          "end_time"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "walking_step_length": {
+      "type": "array",
+      "description": "iOS only. Walking step length as an iPhone measures it.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "meters": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Step length between start_time and end_time, rounded to 3 decimals"
+          },
+          "start_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string",
+            "description": "Name of the app or device that wrote the sample to Apple Health"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "The HealthKit sample's UUID, stable for the life of the record"
+          }
+        },
+        "required": [
+          "meters",
+          "start_time",
+          "end_time"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "walking_asymmetry": {
+      "type": "array",
+      "description": "iOS only. Walking asymmetry as an iPhone measures it.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "percentage": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Share of the walk in which one foot stepped faster than the other, 0 to 100"
+          },
+          "start_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string",
+            "description": "Name of the app or device that wrote the sample to Apple Health"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "The HealthKit sample's UUID, stable for the life of the record"
+          }
+        },
+        "required": [
+          "percentage",
+          "start_time",
+          "end_time"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "walking_double_support": {
+      "type": "array",
+      "description": "iOS only. Double support time as an iPhone measures it.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "percentage": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Share of the walk with both feet on the ground, 0 to 100"
+          },
+          "start_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string",
+            "description": "Name of the app or device that wrote the sample to Apple Health"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "The HealthKit sample's UUID, stable for the life of the record"
+          }
+        },
+        "required": [
+          "percentage",
+          "start_time",
+          "end_time"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "walking_steadiness": {
+      "type": "array",
+      "description": "iOS only. Walking steadiness.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "percentage": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Apple Health's steadiness score, 0 to 100, over the days from start_time to end_time"
+          },
+          "classification": {
+            "enum": [
+              "ok",
+              "low",
+              "very_low"
+            ],
+            "description": "The level Apple Health names the score by. Left out for a score HealthKit cannot place."
+          },
+          "start_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string",
+            "description": "Name of the app or device that wrote the sample to Apple Health"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "The HealthKit sample's UUID, stable for the life of the record"
+          }
+        },
+        "required": [
+          "percentage",
+          "start_time",
+          "end_time"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "sleeping_wrist_temperature": {
+      "type": "array",
+      "description": "iOS only. Wrist temperature during sleep as an Apple Watch measured it.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "celsius": {
+            "type": "number",
+            "description": "Temperature at the wrist over a night, rounded to 2 decimals. The temperature itself, not a change against a baseline."
+          },
+          "start_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string",
+            "description": "Name of the app or device that wrote the sample to Apple Health"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "The HealthKit sample's UUID, stable for the life of the record"
+          }
+        },
+        "required": [
+          "celsius",
+          "start_time",
+          "end_time"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "breathing_disturbances": {
+      "type": "array",
+      "description": "iOS only, on iOS 18 and later. Breathing disturbances an Apple Watch estimated over a night's sleep, one record per night.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Breathing disturbances per hour of sleep, as HealthKit stores the figure: a rate, not a number of events, rounded to 2 decimals. A night without any is 0."
+          },
+          "start_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end_time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string",
+            "description": "Name of the app or device that wrote the sample to Apple Health"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "The HealthKit sample's UUID, stable for the life of the record"
+          }
+        },
+        "required": [
+          "count",
+          "start_time",
+          "end_time"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "app_filter": {
+      "type": "string",
+      "enum": [
+        "blocklist",
+        "allowlist"
+      ],
+      "description": "Android only. Screen Time payloads only, and only with an app filter on: the apps array of each day is a selection, and filtered_screen_time_minutes its sum"
+    },
+    "screen_time": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "The day as the app counts it: from the Screen Time day boundary (04:00 local time by default) to the same hour the next day, or midnight to midnight with the boundary switched off"
+          },
+          "total_screen_time_minutes": {
+            "type": "integer",
+            "description": "Every app's foreground minutes, including apps an app filter leaves out"
+          },
+          "filtered_screen_time_minutes": {
+            "type": "integer",
+            "description": "The minutes of the apps in this day's apps array; only when an app filter is on (app_filter)"
+          },
+          "apps": {
+            "type": "array",
+            "description": "Apps with more than one minute of foreground time that day; with an app filter on, only the apps the filter lets through",
+            "items": {
+              "type": "object",
+              "properties": {
+                "package": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string",
+                  "description": "The app's label on the phone"
+                },
+                "minutes": {
+                  "type": "integer",
+                  "description": "Foreground minutes that day"
+                },
+                "last_used": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "required": [
+                "package",
+                "name",
+                "minutes",
+                "last_used"
+              ],
+              "additionalProperties": true
+            }
+          },
+          "slot_minutes": {
+            "type": "integer",
+            "const": 15,
+            "description": "The length of a slot in minutes. Present on every day that carries slots. Android 1.35.0 and later"
+          },
+          "slots": {
+            "type": "array",
+            "description": "The day's foreground time per quarter of an hour, oldest first, only the quarters with use. Today and yesterday on every sync; after days without a delivered payload every day from the last one whose slots were delivered, at most seven; all seven on the first sync of an install and on the first one after a backfill was started. An empty array means no use that day; a day without the key is not covered by this payload. Android 1.35.0 and later",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "The start of the quarter as an instant with the phone's UTC offset at that moment, such as 2026-11-19T23:15:00+01:00"
+                },
+                "minutes": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 15,
+                  "description": "Foreground minutes in the quarter with one decimal, every app counted, including apps an app filter leaves out and apps with a minute or less that day"
+                },
+                "apps": {
+                  "type": "array",
+                  "description": "The apps of the quarter, most used first; with an app filter on, only the apps the filter lets through, so it can be empty. An app with a minute or less that day is here although the day's apps array leaves it out",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "package": {
+                        "type": "string"
+                      },
+                      "minutes": {
+                        "type": "number",
+                        "description": "Foreground minutes in the quarter, one decimal"
+                      }
+                    },
+                    "required": [
+                      "package",
+                      "minutes"
+                    ],
+                    "additionalProperties": true
+                  }
+                }
+              },
+              "required": [
+                "start",
+                "minutes",
+                "apps"
+              ],
+              "additionalProperties": true
+            }
+          }
+        },
+        "required": [
+          "date"
+        ],
+        "additionalProperties": true
+      },
+      "description": "Android only, Screen Time payloads: the last 7 days, one entry per day. Store per date and apply a day only from a payload with a higher sequence than the one that last wrote it. Some days also carry slots, the use per quarter of an hour (Android 1.35.0 and later)."
+    },
+    "daily_totals": {
+      "type": "array",
+      "description": "Per local day, totals the platform computed itself (Health Connect's aggregate API, HealthKit's statistics queries), which count overlapping sources such as a phone and a watch once. Ordinary syncs carry today and the two days before, today's entry being a running total; a backfill carries the days of its window. A field without data, or whose query failed on iOS, is left out. Absent when switched off in the app, and on payloads that carry only deletions. How to merge: spec/behaviour.md, Daily totals.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "A local day, midnight to midnight, see spec/payload.md Conventions"
+          },
+          "steps": {
+            "type": "integer",
+            "description": "Steps in the day"
+          },
+          "distance_meters": {
+            "type": "number",
+            "description": "Distance in the day, in meters"
+          },
+          "active_calories": {
+            "type": "number",
+            "description": "Active energy in the day, in kcal"
+          },
+          "total_calories": {
+            "type": "number",
+            "description": "Total energy in the day, in kcal. On iOS resting plus active energy, only sent on days with resting energy."
+          },
+          "floors_climbed": {
+            "type": "number",
+            "description": "Floors climbed in the day. From an iPhone the day's flights climbed, a whole number."
+          },
+          "elevation_gained_meters": {
+            "type": "number",
+            "description": "Android only: elevation gained in the day, in meters"
+          },
+          "wheelchair_pushes": {
+            "type": "integer",
+            "description": "Android only: wheelchair pushes in the day"
+          },
+          "time_in_daylight_minutes": {
+            "type": "number",
+            "minimum": 0,
+            "description": "iOS only: minutes in daylight in the day, rounded to 1 decimal. Health Connect has no daylight."
+          }
+        },
+        "required": [
+          "date"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "_resolutions": {
+      "type": "object",
+      "description": "Window used per bucketed series; absent series are raw records",
+      "additionalProperties": {
+        "type": "string",
+        "enum": [
+          "1m",
+          "5m",
+          "15m",
+          "1h"
+        ]
+      }
+    }
+  },
+  "required": [
+    "timestamp",
+    "app_version",
+    "source"
+  ],
+  "additionalProperties": true,
+  "definitions": {
+    "recordMetadata": {
+      "type": "object",
+      "description": "Android only. Health Connect's metadata of the record, when Record metadata is on in the app (off by default). Fields Health Connect did not have are absent. Buckets carry none.",
+      "properties": {
+        "last_modified": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the record was last written; a source that revises a record moves it"
+        },
+        "client_record_id": {
+          "type": "string",
+          "description": "The writing app's own id for the record"
+        },
+        "client_record_version": {
+          "type": "integer",
+          "description": "The writing app's version of the record; only with client_record_id"
+        },
+        "recording_method": {
+          "type": "string",
+          "enum": [
+            "active",
+            "automatic",
+            "manual",
+            "unknown"
+          ]
+        },
+        "device": {
+          "type": "object",
+          "properties": {
+            "manufacturer": {
+              "type": "string"
+            },
+            "model": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "watch",
+                "phone",
+                "scale",
+                "ring",
+                "head_mounted",
+                "fitness_band",
+                "chest_strap",
+                "smart_display",
+                "unknown"
+              ]
+            }
+          },
+          "additionalProperties": true
+        },
+        "zone_offset": {
+          "type": "string",
+          "description": "UTC offset of a record at one moment, such as +02:00, or Z for UTC"
+        },
+        "start_zone_offset": {
+          "type": "string",
+          "description": "UTC offset at the start of a record over a period, such as +02:00, or Z for UTC. Heart rate and skin temperature samples carry the offsets of their record."
+        },
+        "end_zone_offset": {
+          "type": "string",
+          "description": "UTC offset at its end, in the same form"
+        }
+      },
+      "required": [
+        "last_modified",
+        "recording_method"
+      ],
+      "additionalProperties": true
+    }
+  }
+}

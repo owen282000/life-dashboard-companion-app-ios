@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Changed
+
+- [webhook-schema.json](docs/webhook-schema.json) is the schema of the
+  [Life Dashboard Protocol](https://github.com/owen282000/life-dashboard-protocol), where the
+  webhook format is written down, copied unchanged from its release 1.0.0. CI checks the copy
+  against the release named in its `$id`, and a new test builds every payload the app sends,
+  from every Apple Health type through the app's own mapping, and fails on any key the schema
+  does not declare. A payload change now starts in the protocol. Nothing changes in what the
+  app sends.
+
 ## [1.15.0] - 2026-11-29
 
 ### Added

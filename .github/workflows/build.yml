@@ -38,8 +38,10 @@ jobs:
             echo "code=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          # The protocol's schema under docs/ is read by the tests, so it counts as code.
           if git diff --name-only "$BASE" HEAD \
-            | grep -vE '\.md$|^docs/|^\.github/ISSUE_TEMPLATE/|^\.github/pull_request_template\.md$|^LICENSE$' | grep -q .; then
+            | grep -vE '\.md$|^docs/|^\.github/ISSUE_TEMPLATE/|^\.github/pull_request_template\.md$|^LICENSE$' | grep -q . \
+            || git diff --name-only "$BASE" HEAD | grep -qx 'docs/webhook-schema.json'; then
             echo "code=true" >> "$GITHUB_OUTPUT"
           else
             echo "code=false" >> "$GITHUB_OUTPUT"
@@ -69,6 +71,17 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # docs/webhook-schema.json is a copy of the Life Dashboard Protocol's schema. Its $id names
+      # the release it came from, and the copy must be that file byte for byte.
+      - name: Check that the schema is the protocol's
+        run: |
+          url=$(jq -r '."$id"' docs/webhook-schema.json)
+          case "$url" in
+            https://raw.githubusercontent.com/owen282000/life-dashboard-protocol/*) ;;
+            *) echo "::error::docs/webhook-schema.json does not name a protocol release: $url"; exit 1 ;;
+          esac
+          curl -fsSL --retry 3 "$url" | cmp - docs/webhook-schema.json
 
       # Pinned, not the image default: the translation check reads what this Xcode's compiler
       # extracts. Move it on purpose, after scripts/l10n.sh check passes on the new version.
@@ -153,6 +166,7 @@ jobs:
             -only-testing:LifeDashboardCompanionTests/DailyTotalsTests \
             -only-testing:LifeDashboardCompanionTests/ActivityRingsTests \
             -only-testing:LifeDashboardCompanionTests/HealthRecordMappingTests \
+            -only-testing:LifeDashboardCompanionTests/ProtocolSchemaTests \
             -only-testing:LifeDashboardCompanionTests/LocalizationTests \
             CODE_SIGNING_ALLOWED=NO \
             test-without-building

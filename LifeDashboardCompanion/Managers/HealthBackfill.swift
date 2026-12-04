@@ -235,10 +235,7 @@ enum BackfillPayload {
         for (key, value) in records {
             payload[key] = value
         }
-        payload["timestamp"] = now.iso8601String
-        payload["timezone"] = HealthSyncManager.timezone
-        payload["app_version"] = appVersion
-        payload["source"] = "healthkit_ios"
+        payload.merge(PayloadBody.envelope(appVersion: appVersion, now: now)) { _, stamp in stamp }
         payload["backfill"] = true
         payload["window_start"] = window.start.iso8601String
         payload["window_end"] = window.end.iso8601String
