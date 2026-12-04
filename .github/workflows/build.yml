@@ -1,22 +1,12 @@
 name: Build
 
+# Runs on every push to main and every pull request, whatever branch it targets, so its jobs
+# can be required checks. A change to text alone skips them in the changes job below, and a
+# skipped job counts as passed.
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
-      - '.github/ISSUE_TEMPLATE/**'
-      - '.github/pull_request_template.md'
-      - 'LICENSE'
-  # Every pull request, whatever branch it targets, so a stacked branch is checked too.
   pull_request:
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
-      - '.github/ISSUE_TEMPLATE/**'
-      - '.github/pull_request_template.md'
-      - 'LICENSE'
   workflow_dispatch:
 
 permissions:
@@ -27,7 +17,37 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Whether anything but text changed.
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [ -z "$BASE" ] || [ "$BASE" = 0000000000000000000000000000000000000000 ] \
+            || ! git fetch --quiet --depth=1 origin "$BASE"; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if git diff --name-only "$BASE" HEAD \
+            | grep -vE '\.md$|^docs/|^\.github/ISSUE_TEMPLATE/|^\.github/pull_request_template\.md$|^LICENSE$' | grep -q .; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
+
   lint:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: macos-26
     permissions:
       contents: read
@@ -41,6 +61,8 @@ jobs:
         run: swiftlint --strict --reporter github-actions-logging
 
   build:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: macos-26
     permissions:
       contents: read
@@ -55,6 +77,23 @@ jobs:
           sudo xcode-select -s /Applications/Xcode_26.6.app
           xcodebuild -version
 
+      # The first boot of a simulator on a fresh runner takes minutes. Started here, it boots
+      # while the app builds, and the tests wait for it further down. An iPhone on the newest
+      # runtime, by id, so every xcodebuild below uses this one device.
+      - name: Start the simulator
+        run: |
+          UDID=$(xcrun simctl list devices available --json | python3 -c '
+          import json, sys
+          runtimes = json.load(sys.stdin)["devices"]
+          ios = sorted((r for r in runtimes if "iOS" in r), key=lambda r: [int(n) for n in r.rsplit("iOS-", 1)[1].split("-")])
+          print(next(d["udid"] for d in runtimes[ios[-1]] if d["name"].startswith("iPhone")))')
+          xcrun simctl list devices | grep "$UDID"
+          echo "SIMULATOR=$UDID" >> "$GITHUB_ENV"
+          echo "DESTINATION=platform=iOS Simulator,id=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+
+      # arm64 only: without a destination xcodebuild also compiles for x86_64, which no runner
+      # and no current Mac needs.
       - name: Build app (unsigned, simulator SDK)
         run: |
           xcodebuild \
@@ -62,6 +101,7 @@ jobs:
             -target LifeDashboardCompanion \
             -sdk iphonesimulator \
             -configuration Debug \
+            -arch arm64 ONLY_ACTIVE_ARCH=YES \
             CODE_SIGNING_ALLOWED=NO \
             build
 
@@ -76,16 +116,16 @@ jobs:
       # identity there.
       - name: Build for testing
         run: |
-          DEVICE=$(xcrun simctl list devices available | grep -oE 'iPhone [^(]+' | head -1 | sed 's/ *$//')
-          echo "Using simulator: $DEVICE"
-          echo "DESTINATION=platform=iOS Simulator,name=$DEVICE" >> "$GITHUB_ENV"
           xcodebuild \
             -project LifeDashboardCompanion.xcodeproj \
             -scheme LifeDashboardCompanion \
-            -destination "platform=iOS Simulator,name=$DEVICE" \
+            -destination "$DESTINATION" \
             -derivedDataPath build/tests \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
             build-for-testing
+
+      - name: Wait for the simulator
+        run: xcrun simctl bootstatus "$SIMULATOR"
 
       # The tests read English text, whatever language the runner is in.
       - name: Run unit tests
