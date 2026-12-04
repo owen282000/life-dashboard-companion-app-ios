@@ -28,7 +28,7 @@ enum LDTypeCategory: String, CaseIterable, Hashable {
                 .walkingSpeed, .walkingStepLength, .walkingAsymmetry, .walkingDoubleSupport, .walkingSteadiness
             ]
         case .body:
-            return [.weight, .height, .bodyFat, .leanBodyMass]
+            return [.weight, .height, .bodyMassIndex, .bodyFat, .leanBodyMass, .waistCircumference]
         case .heartAndVitals:
             return [
                 .heartRate, .restingHeartRate, .heartRateVariability, .bloodPressure, .oxygenSaturation,
@@ -60,7 +60,7 @@ enum LDTypeCategory: String, CaseIterable, Hashable {
                 "Cross-Country Skiing Speed", "Paddle Sports Speed", "Rowing Speed"
             ]
         case .body:
-            return ["Body Mass Index", "Waist Circumference"]
+            return []
         case .heartAndVitals:
             return [
                 "ECG", "AFib Burden", "Heart Rate Recovery", "Heart Rate Variability (RMSSD)",
@@ -204,9 +204,12 @@ struct TypeCategoryScreen: View {
                 }
             }
             .ldStaggerRise(0)
-            LDGap(10)
-            NotAvailableYetCard(names: category.notAvailableYet)
-                .ldStaggerRise(1)
+            // A category with nothing left to name, such as Body, shows no card for it.
+            if !category.notAvailableYet.isEmpty {
+                LDGap(10)
+                NotAvailableYetCard(names: category.notAvailableYet)
+                    .ldStaggerRise(1)
+            }
         }
         .navigationTitle("What to send")
         .navigationBarTitleDisplayMode(.inline)

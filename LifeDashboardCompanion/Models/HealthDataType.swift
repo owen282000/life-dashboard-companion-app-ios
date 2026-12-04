@@ -40,6 +40,8 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable {
     case walkingSteadiness = "WALKING_STEADINESS"
     case sleepingWristTemperature = "SLEEPING_WRIST_TEMPERATURE"
     case breathingDisturbances = "BREATHING_DISTURBANCES"
+    case bodyMassIndex = "BODY_MASS_INDEX"
+    case waistCircumference = "WAIST_CIRCUMFERENCE"
 
     var id: String { rawValue }
 
@@ -97,6 +99,8 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable {
         case .walkingSteadiness: return "Walking Steadiness"
         case .sleepingWristTemperature: return "Wrist Temperature During Sleep"
         case .breathingDisturbances: return "Breathing Disturbances"
+        case .bodyMassIndex: return "Body Mass Index"
+        case .waistCircumference: return "Waist Circumference"
         }
     }
 
@@ -140,6 +144,8 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable {
         case .walkingSteadiness: return "figure.walk.motion"
         case .sleepingWristTemperature: return "applewatch"
         case .breathingDisturbances: return "lungs.fill"
+        case .bodyMassIndex: return "figure.stand"
+        case .waistCircumference: return "lines.measurement.horizontal"
         }
     }
 
@@ -224,6 +230,10 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable {
         case .breathingDisturbances:
             if #available(iOS 18.0, *) { return [HKQuantityType(.appleSleepingBreathingDisturbances)] }
             return []
+        case .bodyMassIndex:
+            return [HKQuantityType(.bodyMassIndex)]
+        case .waistCircumference:
+            return [HKQuantityType(.waistCircumference)]
         }
     }
 
@@ -291,6 +301,8 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable {
         case .walkingSteadiness: return "walking_steadiness"
         case .sleepingWristTemperature: return "sleeping_wrist_temperature"
         case .breathingDisturbances: return "breathing_disturbances"
+        case .bodyMassIndex: return "body_mass_index"
+        case .waistCircumference: return "waist_circumference"
         }
     }
 
@@ -324,7 +336,8 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable {
              .heartRateVariability, .vo2Max, .menstruation, .basalBodyTemperature,
              .intermenstrualBleeding, .ovulationTest, .cervicalMucus, .sexualActivity,
              .floorsClimbed, .timeInDaylight, .walkingSpeed, .walkingStepLength, .walkingAsymmetry,
-             .walkingDoubleSupport, .walkingSteadiness, .sleepingWristTemperature, .breathingDisturbances:
+             .walkingDoubleSupport, .walkingSteadiness, .sleepingWristTemperature, .breathingDisturbances,
+             .bodyMassIndex, .waistCircumference:
             return hkSampleTypes
         }
     }
@@ -371,6 +384,8 @@ enum HealthDataType: String, CaseIterable, Codable, Identifiable {
         case .walkingSteadiness: return "walking_steadiness"
         case .sleepingWristTemperature: return "sleeping_wrist_temperature"
         case .breathingDisturbances: return "breathing_disturbances"
+        case .bodyMassIndex: return "body_mass_index"
+        case .waistCircumference: return "waist_circumference"
         }
     }
 }
@@ -663,8 +678,11 @@ enum HealthRecordMapping {
             return quantity.map { interval(["calories": $0.quantity.doubleValue(for: .kilocalorie())], $0) }
         case .weight, .leanBodyMass:
             return quantity.map { moment(["kilograms": $0.quantity.doubleValue(for: .gramUnit(with: .kilo))], $0) }
-        case .height:
+        case .height, .waistCircumference:
             return quantity.map { moment(["meters": $0.quantity.doubleValue(for: .meter())], $0) }
+        case .bodyMassIndex:
+            // HealthKit keeps the index in its unit count; the figure is kg/m2.
+            return quantity.map { moment(["kilograms_per_square_meter": $0.quantity.doubleValue(for: .count())], $0) }
         case .heartRate, .restingHeartRate:
             return quantity.map(heartRateFields)
         case .heartRateVariability:
@@ -1010,6 +1028,7 @@ enum PayloadJSON {
         "minutes": 1,
         "time_in_daylight_minutes": 1,
         "meters_per_second": 3,
+        "kilograms_per_square_meter": 1,
         "move_kcal": 2,
         "move_goal_kcal": 2
     ]

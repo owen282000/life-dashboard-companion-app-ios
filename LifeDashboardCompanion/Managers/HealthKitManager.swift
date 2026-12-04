@@ -923,6 +923,12 @@ final class HealthKitManager: ObservableObject, @unchecked Sendable {
         case .breathingDisturbances:
             guard #available(iOS 18.0, *) else { return nil }
             return try await quantityRecords(dataType, .appleSleepingBreathingDisturbances, start, end)
+
+        case .bodyMassIndex:
+            return try await quantityRecords(dataType, .bodyMassIndex, start, end)
+
+        case .waistCircumference:
+            return try await quantityRecords(dataType, .waistCircumference, start, end)
         }
     }
 

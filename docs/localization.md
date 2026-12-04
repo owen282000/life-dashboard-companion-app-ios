@@ -136,7 +136,7 @@ after them, with the same words and the Android system words it shares with the 
 | Files | Bestanden | Dateien |
 | Reconfigure (Home Assistant) | Herconfigureer | Neu konfigurieren |
 
-The names of the 38 data types are the ones the Health app and the Health access sheet use in
+The names of the 40 data types are the ones the Health app and the Health access sheet use in
 each language ("Hartslag in rust", "Aktivitätsenergie"), in `Models/HealthDataType.swift` and the
 catalog.
 

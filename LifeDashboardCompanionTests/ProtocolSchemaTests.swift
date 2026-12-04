@@ -174,6 +174,25 @@ final class ProtocolSchemaTests: XCTestCase {
         XCTAssertEqual((payload[DailyTotals.payloadKey] as? [[String: Any]])?.first?.count, DailyTotals.metrics.count + 1)
     }
 
+    /// Body mass index and waist circumference came with version 1.1 of the protocol, both iOS
+    /// only and instant, and the mapping sends them with the field 1.1 declares.
+    func testTheBodyMeasurementsOfProtocol11GoOutAsItDeclares() throws {
+        let properties = try XCTUnwrap(try schema().root["properties"] as? [String: Any])
+        let records = try everyRecord()
+        let expected = ["body_mass_index": "kilograms_per_square_meter", "waist_circumference": "meters"]
+        for (key, field) in expected {
+            XCTAssertNotNil(properties[key], "\(key) is not in the schema; copy the protocol's 1.1.0 schema or later")
+            let record = try XCTUnwrap(records[key]?.first, "no \(key) record")
+            XCTAssertEqual(Set(record.keys), [field, "time", "uuid", "source"], key)
+            var payload = PayloadBody.envelope(appVersion: "1.16.0")
+            payload[key] = [record]
+            let sentPayload = try sent(payload)
+            let sentRecord = try XCTUnwrap((sentPayload[key] as? [[String: Any]])?.first)
+            XCTAssertNotNil(sentRecord[field] as? NSNumber, key)
+            try assertFollowsTheProtocol(sentPayload)
+        }
+    }
+
     func testAHealthPayloadHasOnlyKeysTheProtocolDeclares() throws {
         try assertFollowsTheProtocol(try sent(try healthPayload()))
     }

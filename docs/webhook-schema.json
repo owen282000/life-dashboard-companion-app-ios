@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://raw.githubusercontent.com/owen282000/life-dashboard-protocol/1.0.0/schema/payload.schema.json",
-  "title": "Life Dashboard Protocol 1.0.0: request body",
+  "$id": "https://raw.githubusercontent.com/owen282000/life-dashboard-protocol/1.1.0/schema/payload.schema.json",
+  "title": "Life Dashboard Protocol 1.1.0: request body",
   "description": "Every JSON body a sender POSTs to a receiver under the Life Dashboard Protocol 1.0: health payloads (source health_connect from Android, healthkit_ios from iOS), Screen Time payloads (source screen_time, Android only), test pings (test: true) and heartbeats (a writeback block and no records). One schema validates both apps' payloads; keys only one platform sends say so in their description. A record array is present only when it holds at least one record. Objects are open: a property this schema does not name validates, because a receiver must ignore fields and record types it does not know and a later minor version can add them. The enums list the values version 1.0 knows. The descriptions are informative: they give type, unit and platform, and spec/ in https://github.com/owen282000/life-dashboard-protocol decides, in particular spec/payload.md and spec/behaviour.md.",
   "type": "object",
   "properties": {
@@ -2685,6 +2685,68 @@
         "additionalProperties": true
       },
       "description": "Android only. Basal metabolic rate."
+    },
+    "body_mass_index": {
+      "type": "array",
+      "description": "iOS only, from the iPhone app 1.16.0 (specification 1.1). One record per body mass index sample.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kilograms_per_square_meter": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Body mass index in kg/m2, as Apple Health stores it (HKQuantityTypeIdentifierBodyMassIndex)"
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string",
+            "description": "Name of the app or device that wrote the sample to Apple Health"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "The HealthKit sample's UUID, the key to deduplicate on"
+          }
+        },
+        "required": [
+          "kilograms_per_square_meter",
+          "time"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "waist_circumference": {
+      "type": "array",
+      "description": "iOS only, from the iPhone app 1.16.0 (specification 1.1). One record per waist circumference sample.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "meters": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Waist circumference in meters (HKQuantityTypeIdentifierWaistCircumference)"
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string",
+            "description": "Name of the app or device that wrote the sample to Apple Health"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "The HealthKit sample's UUID, the key to deduplicate on"
+          }
+        },
+        "required": [
+          "meters",
+          "time"
+        ],
+        "additionalProperties": true
+      }
     },
     "vo2_max": {
       "type": "array",
