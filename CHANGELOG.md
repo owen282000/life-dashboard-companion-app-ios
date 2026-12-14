@@ -4,6 +4,25 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Fixed
+
+- Sleep written to Apple Health hours after the night, as the TAG Heuer app does, could stop
+  reaching the webhook through the regular sync, while **Send history** still brought the nights
+  in. A data type that could not be read was skipped without a word: the sync counted as
+  delivered with the other types, and the type failed again at every sync. Three changes:
+  - A type that cannot be read twice in a row now gets a row in the Logs tab under Apple Health,
+    with the type and the reason, such as "timed out" or "too many sleep stages in one window",
+    and again once a day while it lasts.
+  - The read around new sleep stages covers the night and a day on each side of it, and gave up
+    past 2000 samples, which a dense source or several apps writing the same nights can reach.
+    It now reads such a window in parts, so each night with new stages goes out whole, under the
+    same id as before. Menstruation periods are read the same way.
+  - The first read of a type looks for the end of its history in Apple Health. When that took
+    too long it started over at the next sync, so a long history could keep a type from ever
+    being sent. It now goes on from where it stopped.
+
+  Reported by @Maximo1970 in [owen282000/life-dashboard-ha#111](https://github.com/owen282000/life-dashboard-ha/issues/111).
+
 ## [1.16.0] - 2026-12-05
 
 ### Added

@@ -73,6 +73,63 @@ enum SyncLimits {
     }
 }
 
+/// A window around added sleep stages or flow days that holds more samples than a sync reads
+/// (see `IncrementalRead.readWhole`). The type fails, keeping its anchor, rather than send a
+/// night cut short.
+struct SessionReadTooLarge: Error {}
+
+/// Which failed type reads of an incremental sync get a row in the Logs tab. A type that fails
+/// keeps its anchor and is read again by the next sync, so one failure that the next sync makes
+/// good, a query that ran out of time while HealthKit was busy, loses nothing and gets no row.
+/// A type that fails twice in a row gets one, and then again when the reason changes or a day
+/// later while it keeps failing: a row for every sync would push everything else out of the
+/// 100 rows the log keeps, and none at all is how sleep stopped arriving without a trace.
+struct TypeReadFailures: Codable, Equatable {
+    struct Streak: Codable, Equatable {
+        var count: Int
+        var reason: String
+        /// When the last row for this streak was written, and why.
+        var rowAt: Date?
+        var rowReason: String?
+    }
+
+    /// By the type's raw value.
+    var streaks: [String: Streak] = [:]
+
+    static let failuresBeforeRow = 2
+    static let repeatAfter: TimeInterval = 86_400
+
+    /// Takes in one sync: `succeeded` are the types read without an error, `failed` the reason
+    /// of each type that failed. A type in neither, a read the sync was cut off in or one the
+    /// user did not allow, keeps its streak as it was. Returns the failures to write a row for.
+    mutating func record(
+        succeeded: Set<HealthDataType>,
+        failed: [HealthDataType: String],
+        now: Date
+    ) -> [HealthDataType: String] {
+        for type in succeeded where failed[type] == nil {
+            streaks.removeValue(forKey: type.rawValue)
+        }
+        var rows: [HealthDataType: String] = [:]
+        for (type, reason) in failed {
+            var streak = streaks[type.rawValue] ?? Streak(count: 0, reason: reason)
+            streak.count += 1
+            streak.reason = reason
+            // A clock set back counts as a day later, so the row is not held back for good.
+            let rowAgo = streak.rowAt.map { now.timeIntervalSince($0) }
+            let due = streak.count >= Self.failuresBeforeRow
+                && (streak.rowReason != reason || rowAgo.map { $0 >= Self.repeatAfter || $0 < 0 } ?? true)
+            if due {
+                streak.rowAt = now
+                streak.rowReason = reason
+                rows[type] = reason
+            }
+            streaks[type.rawValue] = streak
+        }
+        return rows
+    }
+}
+
 /// A sample an anchored query reported as added since the last sync.
 struct AddedSample: Hashable, Sendable {
     let uuid: UUID
@@ -171,6 +228,40 @@ enum IncrementalRead {
         return groups.map {
             DateInterval(start: $0.start.addingTimeInterval(-padding), end: $0.end.addingTimeInterval(padding))
         }
+    }
+
+    /// Every sample in a session window, oldest first, read `pageSize` at a time, so a window
+    /// that holds more than one query returns is read whole instead of failing the type. The
+    /// padding makes a window three nights long, the night with the added stages and one on
+    /// each side, and with a dense source or several apps writing the same night that passed
+    /// a single read of 2000, after which every sync failed the type again on the same window.
+    ///
+    /// Each page starts at the start of the last sample of the page before, so samples that
+    /// share it are not skipped, and one read twice is kept once, by its uuid. `keep` maps a
+    /// sample as its page comes in, so a long window is not held as HealthKit objects. Past
+    /// `maxPages`, or when one moment holds a whole page and the read cannot get past it, it
+    /// throws `SessionReadTooLarge`: a night cut short would lose the stages behind the anchor.
+    static func readWhole<Sample, Kept>(
+        from start: Date,
+        to end: Date,
+        pageSize: Int,
+        maxPages: Int,
+        startOf: (Sample) -> Date,
+        idOf: (Sample) -> UUID,
+        keep: (Sample) -> Kept?,
+        read: (Date, Date, Int) async throws -> [Sample]
+    ) async throws -> [Kept] {
+        var kept: [Kept] = []
+        var seen = Set<UUID>()
+        var from = start
+        for _ in 0..<max(1, maxPages) {
+            let page = try await read(from, end, pageSize)
+            kept += page.filter { seen.insert(idOf($0)).inserted }.compactMap(keep)
+            guard page.count >= pageSize else { return kept }
+            guard let last = page.map(startOf).max(), last > from else { break }
+            from = last
+        }
+        throw SessionReadTooLarge()
     }
 
     /// The sleep sessions to send: those holding an added stage. A session read around one is

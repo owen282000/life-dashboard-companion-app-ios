@@ -211,7 +211,7 @@ final class HealthKitManager: ObservableObject, @unchecked Sendable {
         } failed: { dataType, error in
             self.logger.error("Read failed for \(dataType.rawValue): \(error.localizedDescription)")
         }
-        if HealthKitManager.answeredNone(enabledTypes, failed: gathered.failed) { throw NoTypeAnswered() }
+        if HealthKitManager.answeredNone(enabledTypes, failed: Set(gathered.failed.keys)) { throw NoTypeAnswered() }
         return HealthKitManager.merge(gathered.fragments.values)
     }
 
@@ -276,29 +276,29 @@ final class HealthKitManager: ObservableObject, @unchecked Sendable {
         await gatherReporting(types, read: read, failed: failed).fragments
     }
 
-    /// `gather`, with the types that failed, so a caller can tell a read that found nothing
-    /// from one in which no type answered.
+    /// `gather`, with the types that failed and why, so a caller can tell a read that found
+    /// nothing from one in which no type answered, and say which type failed.
     static func gatherReporting<Fragment>(
         _ types: Set<HealthDataType>,
         read: @escaping @Sendable (HealthDataType) async throws -> Fragment?,
         failed: @escaping @Sendable (HealthDataType, Error) -> Void
-    ) async -> (fragments: [HealthDataType: Fragment], failed: Set<HealthDataType>) {
-        await withTaskGroup(of: (HealthDataType, Unchecked<Fragment>?, failed: Bool).self) { group in
+    ) async -> (fragments: [HealthDataType: Fragment], failed: [HealthDataType: Error]) {
+        await withTaskGroup(of: (HealthDataType, Unchecked<Fragment>?, error: Error?).self) { group in
             for dataType in types {
                 group.addTask {
                     do {
-                        return (dataType, try await read(dataType).map(Unchecked.init), false)
+                        return (dataType, try await read(dataType).map(Unchecked.init), nil)
                     } catch {
                         failed(dataType, error)
-                        return (dataType, nil, true)
+                        return (dataType, nil, error)
                     }
                 }
             }
             var results: [HealthDataType: Fragment] = [:]
-            var failures: Set<HealthDataType> = []
-            for await (dataType, fragment, didFail) in group {
+            var failures: [HealthDataType: Error] = [:]
+            for await (dataType, fragment, error) in group {
                 if let fragment { results[dataType] = fragment.value }
-                if didFail { failures.insert(dataType) }
+                if let error { failures[dataType] = error }
             }
             return (results, failures)
         }
@@ -363,13 +363,15 @@ final class HealthKitManager: ObservableObject, @unchecked Sendable {
         let prefs = PreferencesManager.shared
         let probeNewest = prefs.mqttConfigured
 
-        // A type that fails keeps its anchors and cursor, so the next sync reads it again.
+        // A type that fails keeps its anchors and cursor, so the next sync reads it again. One
+        // that keeps failing gets a row in the Logs tab (see `TypeReadFailures`).
         let gathered = await HealthKitManager.gatherReporting(enabledTypes) { dataType in
             try await self.readIncrementalDataForType(dataType, prefs: prefs, probeNewest: probeNewest)
         } failed: { dataType, error in
-            self.logger.error("Incremental read failed for \(dataType.rawValue): \(error.localizedDescription)")
+            self.logger.error("Incremental read failed for \(dataType.rawValue): \(String(describing: error))")
         }
-        if HealthKitManager.answeredNone(enabledTypes, failed: gathered.failed) { return .unanswered }
+        reportFailures(of: enabledTypes, failed: gathered.failed, prefs: prefs)
+        if HealthKitManager.answeredNone(enabledTypes, failed: Set(gathered.failed.keys)) { return .unanswered }
         let reads = gathered.fragments
         var commit = AnchorCommit()
         for (dataType, read) in reads {
@@ -381,6 +383,61 @@ final class HealthKitManager: ObservableObject, @unchecked Sendable {
         let notCurrent = Set(reads.filter { !$0.value.holdsNewest }.keys)
 
         return results.isEmpty ? .empty(commit) : .data(results, commit, notCurrent: notCurrent)
+    }
+
+    /// A row in the Logs tab for each type that `TypeReadFailures` says is due, naming the type
+    /// and the reason. A read failure used to reach only the system log: the sync counted as
+    /// delivered with the other types, and the type failed again at every sync without a trace.
+    private func reportFailures(of types: Set<HealthDataType>, failed: [HealthDataType: Error], prefs: PreferencesManager) {
+        // Cut off, as a HealthKit wakeup is at its budget: that says nothing about the types.
+        if Task.isCancelled { return }
+        var reasons: [HealthDataType: String] = [:]
+        for (type, error) in failed {
+            reasons[type] = HealthKitManager.failureReason(error, of: type)
+        }
+        let succeeded = types.subtracting(failed.keys)
+        let rows = prefs.updateTypeReadFailures { $0.record(succeeded: succeeded, failed: reasons, now: Date()) }
+        for (type, reason) in rows.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
+            prefs.addWebhookLog(WebhookLog(
+                url: SyncStats.readFailureSource,
+                success: false,
+                errorMessage: AppDiagnostic.typeNotRead(type.rawValue, reason: reason),
+                errorDetail: failed[type].flatMap(HealthKitManager.failureDetail),
+                dataType: WebhookLog.readFailureDataType,
+                logType: .healthConnect
+            ))
+        }
+    }
+
+    /// Why reading a type failed, in a few English words that stay the same from sync to sync,
+    /// so the row groups as one in the sync history and a user can quote it in a report. Nil
+    /// for what is no fault of the type: the sync was cut off, the iPhone locked while it read,
+    /// or the user did not allow the type, which the Health tab already asks about.
+    static func failureReason(_ error: Error, of type: HealthDataType) -> String? {
+        switch error {
+        case is CancellationError:
+            return nil
+        case is BoundedCall.TimedOut:
+            return TypeReadReason.timedOut.rawValue
+        case is SessionReadTooLarge:
+            return (type == .menstruation ? TypeReadReason.tooManyFlowDays : .tooManySleepStages).rawValue
+        default:
+            break
+        }
+        if isUnanswered(error) { return nil }
+        if let healthKit = error as? HKError {
+            return healthKit.code == .errorDatabaseInaccessible ? nil : TypeReadReason.healthKit(healthKit.code.rawValue)
+        }
+        let error = error as NSError
+        return "\(error.domain) error \(error.code)"
+    }
+
+    /// The error as iOS gave it, for the row's details; none for the app's own errors, whose
+    /// reason says it all.
+    static func failureDetail(_ error: Error) -> String? {
+        if error is BoundedCall.TimedOut || error is SessionReadTooLarge { return nil }
+        let error = error as NSError
+        return "\(error.domain) \(error.code): \(error.localizedDescription)"
     }
 
     /// Reads incremental data for a single type using HKAnchoredObjectQuery.
@@ -419,7 +476,7 @@ final class HealthKitManager: ObservableObject, @unchecked Sendable {
             do {
                 // First sync of this sample type: read the lookback window. The anchor is taken
                 // before that read, so a sample written in between is read now or next time.
-                newAnchors.append((sampleType, try await queryAnchor(for: sampleType)))
+                newAnchors.append((sampleType, try await queryAnchor(for: sampleType, of: dataType, prefs: prefs)))
                 readsFirstTime = true
                 answered = true
             } catch let error where HealthKitManager.isUnanswered(error) {
@@ -536,15 +593,16 @@ final class HealthKitManager: ObservableObject, @unchecked Sendable {
             return rings.isEmpty ? nil : [(ActivityRings.payloadKey, rings)]
 
         case .sleep:
-            let limit = HealthKitManager.sessionReadLimit
             var result: [(String, Any)]?
             for window in IncrementalRead.sessionWindows(
                 for: added, gap: SleepSessionBuilder.sessionGap, padding: BackfillPlan.sleepPadding
             ) {
-                let sessions = try await readSleepData(start: window.start, end: window.end, limit: limit)
-                let stages = sessions.reduce(0) { $0 + (($1["stages"] as? [Any])?.count ?? 0) }
-                // A night past the limit would be cut and its added stages lost behind the anchor.
-                guard stages < limit else { throw SessionReadTooLarge() }
+                // Read whole, in pages: a night cut at a limit would lose its added stages
+                // behind the anchor, and failing the window used to fail every sync after it.
+                let stages = try await readSessionWindow(HKCategoryType(.sleepAnalysis), window) { sample in
+                    (sample as? HKCategorySample).flatMap(HealthRecordMapping.sleepStage)
+                }
+                let sessions = SleepSessionBuilder.sessions(from: stages)
                 let holding = IncrementalRead.sessions(sessions, holding: Set(added.map(\.uuid)))
                 if !holding.isEmpty { result = IncrementalRead.merge(result, [("sleep", holding)]) }
             }
@@ -554,19 +612,15 @@ final class HealthKitManager: ObservableObject, @unchecked Sendable {
             // Flow days are records of their own and go by uuid; the periods built from them
             // need the days around them, read past the flow read's cap of 200.
             let flow = try await readByUuid(dataType, added, only: only)?.filter { $0.0 == "menstruation_flow" }
-            let limit = HealthKitManager.sessionReadLimit
             var periods: [(String, Any)]?
             for window in IncrementalRead.sessionWindows(
                 for: added, gap: MenstruationPeriodBuilder.maxGap, padding: BackfillPlan.periodPadding
             ) {
-                let samples = try await readSamples(
-                    type: HKCategoryType(.menstrualFlow), start: window.start, end: window.end, limit: limit
-                )
-                guard samples.count < limit else { throw SessionReadTooLarge() }
                 // As the flow reader does: a day logged as no flow is not part of a period.
-                let days = samples.compactMap { $0 as? HKCategorySample }
-                    .filter { HealthRecordMapping.menstrualFlow($0) != nil }
-                    .map { FlowSample(start: $0.startDate, end: $0.endDate, uuid: $0.uuid.uuidString, source: $0.sourceRevision.source.name) }
+                let days = try await readSessionWindow(HKCategoryType(.menstrualFlow), window) { sample -> FlowSample? in
+                    guard let day = sample as? HKCategorySample, HealthRecordMapping.menstrualFlow(day) != nil else { return nil }
+                    return FlowSample(start: day.startDate, end: day.endDate, uuid: day.uuid.uuidString, source: day.sourceRevision.source.name)
+                }
                 let holding = IncrementalRead.periods(MenstruationPeriodBuilder.periods(from: days), holding: added)
                 if !holding.isEmpty { periods = IncrementalRead.merge(periods, [("menstruation_period", holding)]) }
             }
@@ -603,10 +657,32 @@ final class HealthKitManager: ObservableObject, @unchecked Sendable {
     /// number of queries.
     private static let maxSpans = 24
 
-    /// Stages read per window around added sleep stages: a night holds a few dozen.
+    /// Samples per query around added sleep stages or flow days: a night holds a few dozen
+    /// stages per app that writes it, a minute-by-minute one several hundred.
     private static let sessionReadLimit = 2000
 
-    private struct SessionReadTooLarge: Error {}
+    /// Queries per window, so a window holds up to 20,000 samples, a sample every 13 seconds
+    /// for the three nights it spans. Past that the type fails with a row in the Logs tab.
+    private static let sessionReadPages = 10
+
+    /// Every sample of `type` in `window`, whole, mapped by `keep` (see `IncrementalRead.readWhole`).
+    private func readSessionWindow<Kept>(
+        _ type: HKCategoryType,
+        _ window: DateInterval,
+        keep: (HKSample) -> Kept?
+    ) async throws -> [Kept] {
+        try await IncrementalRead.readWhole(
+            from: window.start,
+            to: window.end,
+            pageSize: HealthKitManager.sessionReadLimit,
+            maxPages: HealthKitManager.sessionReadPages,
+            startOf: \.startDate,
+            idOf: \.uuid,
+            keep: keep
+        ) { start, end, limit in
+            try await readSamples(type: type, start: start, end: end, limit: limit)
+        }
+    }
 
     /// The start of the newest sample of `dataType` in HealthKit up to `now`, across its sample
     /// types. A sample dated in the future is no current value, and would hold every later one
@@ -640,14 +716,31 @@ final class HealthKitManager: ObservableObject, @unchecked Sendable {
     /// page is kept, so a type's whole history can go through without being held in memory.
     private static let anchorPageSize = 5000
 
+    /// Pages of a search that an earlier sync did not finish: smaller, so a store whose pages
+    /// take long still moves on within `recordQueryTimeout`.
+    private static let resumedAnchorPageSize = 1000
+
     /// The current anchor of a sample type, for the first sync of it. A limit of 0 is
     /// HKObjectQueryNoLimit, which loaded the type's entire history at once; paging does not.
-    private func queryAnchor(for sampleType: HKSampleType) async throws -> HKQueryAnchor {
-        var current: HKQueryAnchor?
+    ///
+    /// Each page is a query under `recordQueryTimeout`, and the type's first read fails when
+    /// one runs out of time. The search used to start over at the next sync, so a long history
+    /// whose pages were slow never got an anchor, and the type failed at every sync. Where it
+    /// got to is now saved after every page, and the next sync goes on from there. That is
+    /// only a position in the history: the type's anchor is saved once its records are safe.
+    private func queryAnchor(for sampleType: HKSampleType, of dataType: HealthDataType, prefs: PreferencesManager) async throws -> HKQueryAnchor {
+        var current = prefs.loadAnchorSearch(for: dataType, sampleType: sampleType)
+        let pageSize = current == nil ? HealthKitManager.anchorPageSize : HealthKitManager.resumedAnchorPageSize
+        if current == nil {
+            // Marks the search as begun, so one whose first page runs out of time resumes
+            // with the smaller pages. Anchor 0 reads from the start, as no anchor does.
+            prefs.saveAnchorSearch(HKQueryAnchor(fromValue: 0), for: dataType, sampleType: sampleType)
+        }
         while true {
-            let page = try await anchoredPage(sampleType: sampleType, anchor: current, limit: HealthKitManager.anchorPageSize)
+            let page = try await anchoredPage(sampleType: sampleType, anchor: current, limit: pageSize)
             current = page.anchor ?? current
-            if page.count < HealthKitManager.anchorPageSize { break }
+            if let current { prefs.saveAnchorSearch(current, for: dataType, sampleType: sampleType) }
+            if page.count < pageSize { break }
         }
         return current ?? HKQueryAnchor(fromValue: 0)
     }

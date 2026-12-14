@@ -128,6 +128,13 @@ enum AppDiagnostic: String, CaseIterable {
         "HealthKit did not return \(typeRawValue)"
     }
 
+    /// A type the incremental sync could not read (see `TypeReadFailures`), with the reason
+    /// from `HealthKitManager.failureReason`. Takes the type's raw value, so the name and a
+    /// known reason are translated when shown.
+    static func typeNotRead(_ typeRawValue: String, reason: String) -> String {
+        "\(typeRawValue) could not be read from Apple Health: \(reason). The next sync tries again."
+    }
+
     /// The text to show for a stored message: translated when the app wrote it, as stored
     /// otherwise.
     static func display(_ stored: String) -> String {
@@ -153,6 +160,12 @@ enum AppDiagnostic: String, CaseIterable {
             let start = String(match.2)
             let day = BackfillController.parseDate(start)?.formatted(date: .abbreviated, time: .omitted) ?? start
             return String(localized: "Apple Health returned part of \(names) in the backfill from \(day). Send history again for this period later.")
+        }
+        if let match = stored.wholeMatch(of: /([A-Z_]+) could not be read from Apple Health: (.+)\. The next sync tries again\./) {
+            let raw = String(match.1)
+            let name = HealthDataType(rawValue: raw).map { String(localized: $0.displayName) } ?? raw
+            let reason = TypeReadReason.display(String(match.2))
+            return String(localized: "\(name) could not be read from Apple Health: \(reason). The next sync tries again.")
         }
         if stored.hasPrefix("HealthKit did not return ") {
             let raw = String(stored.dropFirst("HealthKit did not return ".count))
@@ -189,6 +202,34 @@ enum AppDiagnostic: String, CaseIterable {
     private static func number(in text: String, prefix: String, suffix: String) -> Int? {
         guard text.hasPrefix(prefix), text.hasSuffix(suffix), text.count > prefix.count + suffix.count else { return nil }
         return Int(text.dropFirst(prefix.count).dropLast(suffix.count))
+    }
+}
+
+/// Why a type could not be read in an incremental sync, as `AppDiagnostic.typeNotRead`
+/// stores it: in English, a few words that stay the same from sync to sync, so a user can
+/// quote them. Translated when shown; a reason from another error is shown as stored.
+enum TypeReadReason: String, CaseIterable {
+    case timedOut = "timed out"
+    case tooManySleepStages = "too many sleep stages in one window"
+    case tooManyFlowDays = "too many flow days in one window"
+
+    /// An error HealthKit gave, by its code.
+    static func healthKit(_ code: Int) -> String { "HealthKit error \(code)" }
+
+    var localized: String {
+        switch self {
+        case .timedOut: return String(localized: "timed out")
+        case .tooManySleepStages: return String(localized: "too many sleep stages in one window")
+        case .tooManyFlowDays: return String(localized: "too many flow days in one window")
+        }
+    }
+
+    static func display(_ stored: String) -> String {
+        if let known = TypeReadReason(rawValue: stored) { return known.localized }
+        if let match = stored.wholeMatch(of: /HealthKit error (-?\d+)/), let code = Int(match.1) {
+            return String(localized: "HealthKit error \(code)")
+        }
+        return stored
     }
 }
 
