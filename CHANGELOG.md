@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [1.16.1] - 2026-12-15
+
 ### Fixed
 
 - Sleep written to Apple Health hours after the night, as the TAG Heuer app does, could stop
@@ -565,7 +567,8 @@ All notable changes to this project are documented in this file. The format is b
 - Offline queue with retries and exponential backoff
 - Webhook logs with CSV/JSON export and payload preview
 
-[Unreleased]: https://github.com/owen282000/life-dashboard-companion-app-ios/compare/1.16.0...HEAD
+[Unreleased]: https://github.com/owen282000/life-dashboard-companion-app-ios/compare/1.16.1...HEAD
+[1.16.1]: https://github.com/owen282000/life-dashboard-companion-app-ios/compare/1.16.0...1.16.1
 [1.16.0]: https://github.com/owen282000/life-dashboard-companion-app-ios/compare/1.15.0...1.16.0
 [1.15.0]: https://github.com/owen282000/life-dashboard-companion-app-ios/compare/1.14.0...1.15.0
 [1.14.0]: https://github.com/owen282000/life-dashboard-companion-app-ios/compare/1.13.0...1.14.0
