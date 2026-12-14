@@ -8,8 +8,9 @@ struct WebhookLog: Codable, Identifiable {
     let success: Bool
     let errorMessage: String?
     /// The error as iOS reported it, for a bug report: shown in the row's details and written
-    /// to the exports, while `errorMessage` says it in plain words. Only an MQTT row has one;
-    /// rows from 1.7.0 and earlier decode without it.
+    /// to the exports, while `errorMessage` says it in plain words. An MQTT row has one, and so
+    /// does a type the sync could not read because of an error from iOS; rows from 1.7.0 and
+    /// earlier decode without it.
     let errorDetail: String?
     let dataType: String?
     let recordCount: Int?

@@ -179,6 +179,18 @@ final class LocalizationTests: XCTestCase {
                        String(localized: "HealthKit did not return \(weight)"))
     }
 
+    func testATypeThatCouldNotBeReadIsSaidInEachLanguage() {
+        XCTAssertEqual(resolve("timed out", "nl"), "time-out")
+        XCTAssertEqual(resolve("too many sleep stages in one window", "de"), "zu viele Schlafphasen in einem Zeitfenster")
+        for reason in TypeReadReason.allCases {
+            XCTAssertEqual(TypeReadReason.display(reason.rawValue), reason.localized)
+            for language in languages {
+                XCTAssertNotEqual(resolve(LocalizedStringResource(stringLiteral: reason.rawValue), language), reason.rawValue, language)
+            }
+        }
+        XCTAssertEqual(TypeReadReason.display("NSCocoaErrorDomain error 4097"), "NSCocoaErrorDomain error 4097", "another error as stored")
+    }
+
     func testTextFromAServerOrFromIOSIsShownAsStored() {
         XCTAssertEqual(AppDiagnostic.display("The request timed out."), "The request timed out.")
         XCTAssertEqual(AppDiagnostic.display("HTTP 5xx"), "HTTP 5xx")

@@ -476,6 +476,36 @@ final class PreferencesManager: ObservableObject, @unchecked Sendable {
     func saveAnchor(_ anchor: HKQueryAnchor, for type: HealthDataType, sampleType: HKSampleType) {
         let data = try? NSKeyedArchiver.archivedData(withRootObject: anchor, requiringSecureCoding: true)
         defaults.set(data, forKey: anchorKey(type, sampleType))
+        defaults.removeObject(forKey: anchorSearchKey(type, sampleType))
+    }
+
+    /// How far the first read of a sample type got through its history looking for the end of
+    /// the store (see `HealthKitManager.queryAnchor`), so a search that ran out of time goes on
+    /// from there. Not an anchor of the type: nothing was read up to it. Gone once the anchor
+    /// is saved.
+    func saveAnchorSearch(_ anchor: HKQueryAnchor, for type: HealthDataType, sampleType: HKSampleType) {
+        let data = try? NSKeyedArchiver.archivedData(withRootObject: anchor, requiringSecureCoding: true)
+        defaults.set(data, forKey: anchorSearchKey(type, sampleType))
+    }
+
+    func loadAnchorSearch(for type: HealthDataType, sampleType: HKSampleType) -> HKQueryAnchor? {
+        guard let data = defaults.data(forKey: anchorSearchKey(type, sampleType)) else { return nil }
+        return try? NSKeyedUnarchiver.unarchivedObject(ofClass: HKQueryAnchor.self, from: data)
+    }
+
+    private func anchorSearchKey(_ type: HealthDataType, _ sampleType: HKSampleType) -> String {
+        "hk_anchor_search_\(type.rawValue)_\(sampleType.identifier)"
+    }
+
+    /// The failure streaks of the incremental read, per type (see `TypeReadFailures`).
+    /// `change` runs on what is stored and its result is saved; returns what `change` returned.
+    func updateTypeReadFailures<Result>(_ change: (inout TypeReadFailures) -> Result) -> Result {
+        let key = "hk_type_read_failures"
+        var failures = defaults.data(forKey: key)
+            .flatMap { try? JSONDecoder().decode(TypeReadFailures.self, from: $0) } ?? TypeReadFailures()
+        let result = change(&failures)
+        defaults.set(try? JSONEncoder().encode(failures), forKey: key)
+        return result
     }
 
     func loadAnchor(for type: HealthDataType, sampleType: HKSampleType) -> HKQueryAnchor? {
@@ -504,6 +534,7 @@ final class PreferencesManager: ObservableObject, @unchecked Sendable {
             defaults.removeObject(forKey: "hk_catchup_\(type.rawValue)")
             for sampleType in type.hkSampleTypes {
                 defaults.removeObject(forKey: anchorKey(type, sampleType))
+                defaults.removeObject(forKey: anchorSearchKey(type, sampleType))
             }
         }
     }

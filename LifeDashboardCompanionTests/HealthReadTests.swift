@@ -126,15 +126,16 @@ final class HealthReadTests: XCTestCase {
             throw Stuck()
         } failed: { _, _ in }
         XCTAssertTrue(silent.fragments.isEmpty)
-        XCTAssertEqual(silent.failed, [.steps, .weight])
-        XCTAssertTrue(HealthKitManager.answeredNone([.steps, .weight], failed: silent.failed))
+        XCTAssertEqual(Set(silent.failed.keys), [.steps, .weight])
+        XCTAssertTrue(silent.failed.values.allSatisfy { $0 is Stuck }, "each failure keeps its error, for the Logs tab")
+        XCTAssertTrue(HealthKitManager.answeredNone([.steps, .weight], failed: Set(silent.failed.keys)))
 
         let nothingNew = await HealthKitManager.gatherReporting([.steps, .weight]) { _ -> [(String, Any)]? in
             nil
         } failed: { _, _ in }
         XCTAssertTrue(nothingNew.fragments.isEmpty)
         XCTAssertTrue(nothingNew.failed.isEmpty)
-        XCTAssertFalse(HealthKitManager.answeredNone([.steps, .weight], failed: nothingNew.failed))
+        XCTAssertFalse(HealthKitManager.answeredNone([.steps, .weight], failed: Set(nothingNew.failed.keys)))
 
         XCTAssertFalse(HealthKitManager.answeredNone([.steps, .weight], failed: [.weight]), "one type answered")
         XCTAssertFalse(HealthKitManager.answeredNone([], failed: []), "nothing to read is not a failure")
@@ -275,6 +276,242 @@ final class HealthReadTests: XCTestCase {
         XCTAssertFalse(IncrementalRead.holdsNewest(behind: false, timeReadReachedNow: false, byUuidStarts: [nextYear], newestInStore: today, now: now))
         // A probe that failed says nothing is known to be newest.
         XCTAssertFalse(IncrementalRead.holdsNewest(behind: false, timeReadReachedNow: false, byUuidStarts: [today], newestInStore: .distantFuture, now: now))
+    }
+
+    // MARK: - Late, back-dated nights
+
+    /// Sleep as HealthKit answers a query by start date: the samples that start in
+    /// `[start, end)`, oldest first, at most `limit`.
+    private struct SleepStore {
+        var samples: [SleepStageSample] = []
+
+        func read(_ start: Date, _ end: Date, _ limit: Int) -> [SleepStageSample] {
+            Array(samples
+                .filter { $0.start >= start && $0.start < end }
+                .sorted { ($0.start, $0.uuid ?? "") < ($1.start, $1.uuid ?? "") }
+                .prefix(limit))
+        }
+    }
+
+    /// The night that starts `day` days after `base`, 8 hours long, as `count` stages after
+    /// each other from `source`, after one in_bed for the whole night when `inBed` is set.
+    private func night(_ day: Int, stages count: Int, source: String, inBed: Bool = false) -> [SleepStageSample] {
+        let start = base.addingTimeInterval(Double(day) * 86_400)
+        let length = 8 * 3600 / Double(count)
+        let kinds = ["light", "deep", "light", "rem", "awake"]
+        var samples = (0..<count).map { index in
+            SleepStageSample(
+                stage: kinds[index % kinds.count],
+                start: start.addingTimeInterval(Double(index) * length),
+                end: start.addingTimeInterval(Double(index + 1) * length),
+                uuid: UUID().uuidString,
+                source: source
+            )
+        }
+        if inBed {
+            samples.append(SleepStageSample(stage: "in_bed", start: start, end: start.addingTimeInterval(8 * 3600), uuid: UUID().uuidString, source: source))
+        }
+        return samples
+    }
+
+    private func addedSamples(_ samples: [SleepStageSample]) -> [AddedSample] {
+        samples.map { AddedSample(uuid: UUID(uuidString: $0.uuid!)!, start: $0.start, end: $0.end) }
+    }
+
+    /// What the incremental sync sends for added sleep stages, as `readAdded` reads them.
+    private func sleepSent(for added: [AddedSample], from store: SleepStore, pages: Recorder<Int>? = nil) async throws -> [[String: Any]] {
+        var sent: [(String, Any)]?
+        for window in IncrementalRead.sessionWindows(for: added, gap: SleepSessionBuilder.sessionGap, padding: BackfillPlan.sleepPadding) {
+            var reads = 0
+            let stages = try await IncrementalRead.readWhole(
+                from: window.start, to: window.end, pageSize: 2000, maxPages: 10,
+                startOf: \SleepStageSample.start, idOf: { UUID(uuidString: $0.uuid!)! }, keep: { $0 },
+                read: { start, end, limit in
+                    reads += 1
+                    return store.read(start, end, limit)
+                }
+            )
+            pages?.add(reads)
+            let holding = IncrementalRead.sessions(SleepSessionBuilder.sessions(from: stages), holding: Set(added.map(\.uuid)))
+            if !holding.isEmpty { sent = IncrementalRead.merge(sent, [("sleep", holding)]) }
+        }
+        return sent?.first { $0.0 == "sleep" }?.1 as? [[String: Any]] ?? []
+    }
+
+    /// TAG Heuer writes a night to Apple Health hours after it ended, sometimes several at
+    /// once, back-dated to when they were slept. Next to an app that writes a stage every 30
+    /// seconds, the window around one night holds three nights and more than 2000 samples,
+    /// where the single read of 2000 failed the type at every sync. Read in pages, each added
+    /// night goes out whole, once, under the uuid of its first stage.
+    func testNightsWrittenLateAndBackDatedGoOutWholePastOneReadsLimit() async throws {
+        var store = SleepStore()
+        var nights: [Int: [SleepStageSample]] = [:]
+        for day in -6 ... -1 {
+            nights[day] = night(day, stages: 960, source: "Epochs")
+        }
+        for day in -6 ... -4 {
+            nights[day]! += night(day, stages: 30, source: "TAG Heuer", inBed: true)
+        }
+        // Synced before. Then, the morning after night -1, TAG Heuer writes three nights at once.
+        store.samples = nights.values.flatMap { $0 }
+        var written: [SleepStageSample] = []
+        for day in -3 ... -1 {
+            let tag = night(day, stages: 30, source: "TAG Heuer", inBed: true)
+            nights[day]! += tag
+            written += tag
+        }
+        store.samples += written
+        let added = addedSamples(written)
+        let now = base.addingTimeInterval(-86_400 + 8 * 3600 + 5 * 3600)
+
+        // Without a catch-up cursor all of them go by uuid, none by time.
+        XCTAssertEqual(IncrementalRead.plan(cursor: nil, firstRead: nil, added: added, now: now).byUuid.count, 93)
+        let windows = IncrementalRead.sessionWindows(for: added, gap: SleepSessionBuilder.sessionGap, padding: BackfillPlan.sleepPadding)
+        XCTAssertEqual(windows.count, 3, "one window per night, not one over all three")
+        XCTAssertTrue(windows.contains { store.read($0.start, $0.end, 2000).count == 2000 }, "one read of 2000 would cut a window")
+
+        let pages = Recorder<Int>()
+        let sent = try await sleepSent(for: added, from: store, pages: pages)
+        XCTAssertTrue(pages.items.contains { $0 > 1 }, "a window was read in more than one page")
+        XCTAssertEqual(sent.count, 3, "the three added nights, not their neighbours")
+        for day in -3 ... -1 {
+            let whole = try XCTUnwrap(nights[day])
+            let session = try XCTUnwrap(sent.first { $0["uuid"] as? String == SleepSessionBuilder.sessionUuid(for: whole) }, "night \(day)")
+            XCTAssertEqual((session["stages"] as? [[String: Any]])?.count, whole.count, "night \(day) whole")
+        }
+    }
+
+    /// A night that gains a stage later, as TAG Heuer adds the end of a night it wrote before,
+    /// goes out again whole under the same uuid, so a receiver replaces the night.
+    func testANightThatGainsALateStageGoesOutAgainUnderItsOwnUuid() async throws {
+        let first = night(-1, stages: 20, source: "TAG Heuer", inBed: true)
+        let end = base.addingTimeInterval(-86_400 + 8 * 3600)
+        let late = SleepStageSample(stage: "awake", start: end, end: end.addingTimeInterval(600), uuid: UUID().uuidString, source: "TAG Heuer")
+        let store = SleepStore(samples: first + [late])
+
+        let sent = try await sleepSent(for: addedSamples([late]), from: store)
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertEqual(sent.first?["uuid"] as? String, SleepSessionBuilder.sessionUuid(for: first))
+        XCTAssertEqual((sent.first?["stages"] as? [[String: Any]])?.count, 22)
+    }
+
+    func testAWindowIsReadInPagesWithoutSkippingOrRepeatingASample() async throws {
+        let moments = [0.0, 1, 1, 1, 2].map { base.addingTimeInterval($0) }
+        let samples = moments.enumerated().map { added($0.offset, hours: $0.element.timeIntervalSince(base) / 3600) }
+        var starts: [Date] = []
+        let read = try await IncrementalRead.readWhole(
+            from: base, to: base.addingTimeInterval(10), pageSize: 4, maxPages: 5,
+            startOf: \AddedSample.start, idOf: \.uuid, keep: { $0 },
+            read: { start, end, limit in
+                starts.append(start)
+                return Array(samples.filter { $0.start >= start && $0.start < end }.prefix(limit))
+            }
+        )
+        XCTAssertEqual(read, samples, "the three that share a moment across the page end are each kept once")
+        XCTAssertEqual(starts, [base, moments[1], moments[4]])
+
+        // Exactly a page: one more query says there is nothing after it.
+        let page = try await IncrementalRead.readWhole(
+            from: base, to: base.addingTimeInterval(10), pageSize: 5, maxPages: 5,
+            startOf: \AddedSample.start, idOf: \.uuid, keep: { $0 },
+            read: { start, end, limit in Array(samples.filter { $0.start >= start && $0.start < end }.prefix(limit)) }
+        )
+        XCTAssertEqual(page.count, 5)
+    }
+
+    func testAWindowPastItsPagesFailsTheTypeInsteadOfCuttingANight() async {
+        let crowded = (0..<10).map { added($0, hours: Double($0) / 3600) }
+        let sameMoment = (0..<4).map { added($0, hours: 0) }
+        for (samples, maxPages) in [(crowded, 3), (sameMoment, 5)] {
+            do {
+                _ = try await IncrementalRead.readWhole(
+                    from: base, to: base.addingTimeInterval(3600), pageSize: 3, maxPages: maxPages,
+                    startOf: \AddedSample.start, idOf: \.uuid, keep: { $0 },
+                    read: { start, end, limit in Array(samples.filter { $0.start >= start && $0.start < end }.prefix(limit)) }
+                )
+                XCTFail("a window it cannot read whole is not sent cut")
+            } catch {
+                XCTAssertTrue(error is SessionReadTooLarge)
+            }
+        }
+    }
+
+    // MARK: - A type that keeps failing
+
+    func testATypeThatKeepsFailingGetsARowOnItsSecondFailureAndThenOnceADay() {
+        var failures = TypeReadFailures()
+        let timedOut = TypeReadReason.timedOut.rawValue
+        var now = base
+
+        XCTAssertTrue(failures.record(succeeded: [.steps], failed: [.sleep: timedOut], now: now).isEmpty, "one failure the next sync may make good")
+        now += 600
+        XCTAssertEqual(failures.record(succeeded: [.steps], failed: [.sleep: timedOut], now: now), [.sleep: timedOut])
+        now += 600
+        XCTAssertTrue(failures.record(succeeded: [], failed: [.sleep: timedOut], now: now).isEmpty, "not a row per sync")
+        // A sync cut off, or one that did not read sleep, leaves the streak alone.
+        XCTAssertTrue(failures.record(succeeded: [.steps], failed: [:], now: now).isEmpty)
+        let tooMany = TypeReadReason.tooManySleepStages.rawValue
+        XCTAssertEqual(failures.record(succeeded: [], failed: [.sleep: tooMany], now: now), [.sleep: tooMany], "a new reason")
+        now += 86_400
+        XCTAssertEqual(failures.record(succeeded: [], failed: [.sleep: tooMany], now: now), [.sleep: tooMany], "a day later")
+        XCTAssertEqual(failures.record(succeeded: [], failed: [.sleep: tooMany], now: now - 3600), [.sleep: tooMany], "clock set back")
+
+        // Read once, it starts over.
+        XCTAssertTrue(failures.record(succeeded: [.sleep], failed: [:], now: now).isEmpty)
+        XCTAssertTrue(failures.streaks.isEmpty)
+        XCTAssertTrue(failures.record(succeeded: [], failed: [.sleep: timedOut], now: now).isEmpty)
+
+        let stored = try? JSONDecoder().decode(TypeReadFailures.self, from: JSONEncoder().encode(failures))
+        XCTAssertEqual(stored, failures)
+    }
+
+    func testTheRowSaysWhichTypeFailedAndWhyInWordsThatStayTheSame() {
+        XCTAssertEqual(HealthKitManager.failureReason(BoundedCall.TimedOut(), of: .sleep), "timed out")
+        XCTAssertEqual(HealthKitManager.failureReason(SessionReadTooLarge(), of: .sleep), "too many sleep stages in one window")
+        XCTAssertEqual(HealthKitManager.failureReason(SessionReadTooLarge(), of: .menstruation), "too many flow days in one window")
+        XCTAssertEqual(HealthKitManager.failureReason(HKError(.errorInvalidArgument), of: .sleep), "HealthKit error \(HKError.Code.errorInvalidArgument.rawValue)")
+        XCTAssertEqual(HealthKitManager.failureReason(NSError(domain: "Other", code: 7), of: .sleep), "Other error 7")
+        XCTAssertNotNil(HealthKitManager.failureDetail(HKError(.errorInvalidArgument)), "iOS's own words go in the details")
+        XCTAssertNil(HealthKitManager.failureDetail(BoundedCall.TimedOut()))
+        // No fault of the type: a sync cut off, the iPhone locked, or no access.
+        XCTAssertNil(HealthKitManager.failureReason(CancellationError(), of: .sleep))
+        XCTAssertNil(HealthKitManager.failureReason(HKError(.errorDatabaseInaccessible), of: .sleep))
+        XCTAssertNil(HealthKitManager.failureReason(HKError(.errorAuthorizationNotDetermined), of: .sleep))
+
+        let stored = AppDiagnostic.typeNotRead("SLEEP", reason: "timed out")
+        XCTAssertEqual(stored, "SLEEP could not be read from Apple Health: timed out. The next sync tries again.")
+        let sleep = String(localized: HealthDataType.sleep.displayName)
+        let reason = String(localized: "timed out")
+        XCTAssertEqual(AppDiagnostic.display(stored), String(localized: "\(sleep) could not be read from Apple Health: \(reason). The next sync tries again."))
+        let code = String(localized: "HealthKit error \(5)")
+        XCTAssertEqual(
+            AppDiagnostic.display(AppDiagnostic.typeNotRead("SLEEP", reason: TypeReadReason.healthKit(5))),
+            String(localized: "\(sleep) could not be read from Apple Health: \(code). The next sync tries again.")
+        )
+        XCTAssertEqual(WebhookLog(url: SyncStats.readFailureSource, success: false, errorMessage: stored, dataType: WebhookLog.readFailureDataType, logType: .healthConnect).syncKind, .readFailure)
+    }
+
+    func testAnAnchorSearchThatRanOutOfTimeIsKeptUntilTheAnchorIsSaved() {
+        let name = "anchor-search-tests-\(UUID().uuidString)"
+        addTeardownBlock { UserDefaults().removePersistentDomain(forName: name) }
+        let prefs = PreferencesManager(defaults: UserDefaults(suiteName: name)!, secrets: InMemorySecretStore())
+        let sleep = HKCategoryType(.sleepAnalysis)
+
+        XCTAssertNil(prefs.loadAnchorSearch(for: .sleep, sampleType: sleep))
+        prefs.saveAnchorSearch(HKQueryAnchor(fromValue: 5000), for: .sleep, sampleType: sleep)
+        XCTAssertNotNil(prefs.loadAnchorSearch(for: .sleep, sampleType: sleep), "the next sync goes on from here")
+        XCTAssertNil(prefs.loadAnchor(for: .sleep, sampleType: sleep), "a position in the history is no anchor")
+
+        prefs.saveAnchor(HKQueryAnchor(fromValue: 9000), for: .sleep, sampleType: sleep)
+        XCTAssertNil(prefs.loadAnchorSearch(for: .sleep, sampleType: sleep))
+
+        prefs.saveAnchorSearch(HKQueryAnchor(fromValue: 5000), for: .sleep, sampleType: sleep)
+        prefs.clearAllAnchors()
+        XCTAssertNil(prefs.loadAnchorSearch(for: .sleep, sampleType: sleep))
+
+        let rows = prefs.updateTypeReadFailures { $0.record(succeeded: [], failed: [.sleep: "timed out"], now: base) }
+        XCTAssertTrue(rows.isEmpty)
+        XCTAssertEqual(prefs.updateTypeReadFailures { $0.record(succeeded: [], failed: [.sleep: "timed out"], now: base) }, [.sleep: "timed out"], "the streak is kept between syncs")
     }
 
     // MARK: - Sync Now and MQTT

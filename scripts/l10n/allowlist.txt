@@ -30,6 +30,9 @@ LifeDashboardCompanion/Models/AppDiagnostic.swift | ), dropped from the queue | 
 LifeDashboardCompanion/Models/AppDiagnostic.swift | HealthKit did not return %arg | diagnostic | stored form, display() translates it
 LifeDashboardCompanion/Models/AppDiagnostic.swift | Apple Health returned part of %arg in the backfill from %arg. Send history again for this period later. | diagnostic | stored form, display() translates it
 LifeDashboardCompanion/Models/AppDiagnostic.swift | HealthKit did not return | diagnostic | prefix display() parses
+LifeDashboardCompanion/Models/AppDiagnostic.swift | %arg could not be read from Apple Health: %arg. The next sync tries again. | diagnostic | stored form, display() translates it
+LifeDashboardCompanion/Models/AppDiagnostic.swift | HealthKit error %arg | diagnostic | stored form of a read failure reason, TypeReadReason.display() translates it
+LifeDashboardCompanion/Managers/HealthKitManager.swift | %arg error %arg | diagnostic | read failure reason for an error from iOS, shown as stored like its text
 LifeDashboardCompanion/Models/AppDiagnostic.swift | OK: %arg sensors published at %arg | diagnostic | stored MQTT status, MqttStatus translates it
 LifeDashboardCompanion/Models/AppDiagnostic.swift | Error: %arg | diagnostic | stored MQTT status, MqttStatus translates it
 LifeDashboardCompanion/Models/AppDiagnostic.swift | Error: | diagnostic | prefix MqttStatus parses
