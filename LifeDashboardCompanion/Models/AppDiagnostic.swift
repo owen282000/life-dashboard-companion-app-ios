@@ -14,6 +14,9 @@ enum AppDiagnostic: String, CaseIterable {
     case invalidURL = "Invalid URL"
     case plainHTTPBlocked = "iOS blocks plain HTTP to this host. Use its IP address or https."
     case noResponse = "No response"
+    /// An empty 2xx from an address the integration answered on before (see
+    /// `WebhookAnswer.isFromIntegration`).
+    case integrationSilent = "Home Assistant answered, but the Life Dashboard integration did not. Home Assistant may still be starting, or the integration is off or removed. If something else uses this address now, remove the destination and add it again."
     case testPingNotBuilt = "Could not build the test ping"
     case deliveryFailed = "Delivery failed"
     case brokerInvalidPort = "Invalid broker port"
@@ -48,6 +51,7 @@ enum AppDiagnostic: String, CaseIterable {
         case .invalidURL: return String(localized: "Invalid URL")
         case .plainHTTPBlocked: return String(localized: "iOS blocks plain HTTP to this host. Use its IP address or https.")
         case .noResponse: return String(localized: "No response")
+        case .integrationSilent: return String(localized: "Home Assistant answered, but the Life Dashboard integration did not. Home Assistant may still be starting, or the integration is off or removed. If something else uses this address now, remove the destination and add it again.")
         case .testPingNotBuilt: return String(localized: "Could not build the test ping")
         case .deliveryFailed: return String(localized: "Delivery failed")
         case .brokerInvalidPort: return String(localized: "Invalid broker port")
