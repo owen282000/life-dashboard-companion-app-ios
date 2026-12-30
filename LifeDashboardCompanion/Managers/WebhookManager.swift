@@ -16,11 +16,18 @@ actor WebhookManager {
     /// Google's Apps Script hosts; a test replaces them with its stub hosts.
     private let appsScriptRule: WebhookRedirect.AppsScriptRule
 
+    private let prefs: PreferencesManager
+
     /// Tests pass a configuration with their stub protocol; a session of its own does not
     /// consult `URLProtocol.registerClass`.
-    init(configuration: URLSessionConfiguration = .default, appsScriptRule: WebhookRedirect.AppsScriptRule = .google) {
+    init(
+        configuration: URLSessionConfiguration = .default,
+        appsScriptRule: WebhookRedirect.AppsScriptRule = .google,
+        prefs: PreferencesManager = .shared
+    ) {
         session = URLSession(configuration: configuration)
         self.appsScriptRule = appsScriptRule
+        self.prefs = prefs
     }
 
     deinit {
@@ -33,6 +40,9 @@ actor WebhookManager {
         let success: Bool
         let errorMessage: String?
         var interrupted = false
+        /// What a 2xx answered, for `WebhookAnswer.isFromIntegration`.
+        var answer = Data()
+        var answerSignature: String?
     }
 
     /// How a post to every URL ended. Interrupted is neither a delivery nor a failure: the
@@ -98,7 +108,6 @@ actor WebhookManager {
     ) async -> Delivery {
         guard !urls.isEmpty else { return Delivery(outcome: .failed) }
 
-        let prefs = PreferencesManager.shared
         let rawPayload = String(data: jsonData, encoding: .utf8)
 
         // As on Android: an imported certificate this iPhone cannot present sends nothing, and
@@ -145,11 +154,20 @@ actor WebhookManager {
             if let invalid = SettingsValidation.firstInvalidHeader(urlHeaders) {
                 result = WebhookResult(url: url, statusCode: nil, success: false, errorMessage: AppDiagnostic.invalidHeader(invalid))
             } else {
+                let known = destination.map(prefs.knowsIntegration) ?? false
                 result = await postWithRetry(
                     data: jsonData,
                     urlString: url,
-                    headers: urlHeaders
+                    headers: urlHeaders,
+                    expectsAnswer: known
                 )
+                if result.success, !known, let destination, let signature = urlHeaders["X-Signature"],
+                   WebhookAnswer.isFromIntegration(
+                       body: result.answer, signatureHeader: result.answerSignature,
+                       requestSignature: signature, secret: destination.secret
+                   ) {
+                    prefs.rememberIntegration(destination)
+                }
             }
 
             if result.success {
@@ -178,7 +196,7 @@ actor WebhookManager {
                 rawPayload: rawPayload,
                 logType: logType
             )
-            PreferencesManager.shared.addWebhookLog(log)
+            prefs.addWebhookLog(log)
         }
 
         // A URL that failed before the cut is a failure of the whole post, as its row says.
@@ -200,7 +218,7 @@ actor WebhookManager {
         var answer = Data()
         var answerSignature: String?
         // A certificate that cannot be presented sends nothing, as for a sync.
-        var failure = ClientCertificateStore.unavailableReason(configured: PreferencesManager.shared.clientCertificateConfigured)
+        var failure = ClientCertificateStore.unavailableReason(configured: prefs.clientCertificateConfigured)
 
         if failure == nil, let url = URL(string: urlString) {
             var request = URLRequest(url: url)
@@ -236,8 +254,17 @@ actor WebhookManager {
             secret: secret,
             error: failure
         )
+        // The ping asks for the signed body, so this is where an address through Home Assistant
+        // Cloud, which drops the header, gets known. Pairing stored the destination already.
+        if statusCode.map((200...299).contains) ?? false,
+           let destination = prefs.storedHealthDestinations.first(where: { $0.url == urlString && $0.secret == secret }),
+           WebhookAnswer.isFromIntegration(
+               body: answer, signatureHeader: answerSignature, requestSignature: signature, secret: secret
+           ) {
+            prefs.rememberIntegration(destination)
+        }
         let delivered = outcome.delivered
-        PreferencesManager.shared.addWebhookLog(WebhookLog(
+        prefs.addWebhookLog(WebhookLog(
             url: urlString,
             statusCode: statusCode,
             success: delivered,
@@ -281,10 +308,13 @@ actor WebhookManager {
         _ = try? await send(request)
     }
 
+    /// `expectsAnswer`: the address is known as the Life Dashboard integration, which answers
+    /// everything it takes, so an empty 2xx did not come from it.
     private func postWithRetry(
         data: Data,
         urlString: String,
-        headers: [String: String]
+        headers: [String: String],
+        expectsAnswer: Bool
     ) async -> WebhookResult {
         var lastError: String?
         var lastStatusCode: Int?
@@ -327,11 +357,18 @@ actor WebhookManager {
                         return WebhookResult(url: urlString, statusCode: httpResponse.statusCode, success: true, errorMessage: nil)
                     }
                     if (200...299).contains(httpResponse.statusCode) {
+                        if expectsAnswer && sent.data.isEmpty {
+                            // Tried again like a 503: Home Assistant may be done starting by then.
+                            lastError = AppDiagnostic.integrationSilent.rawValue
+                            continue
+                        }
                         return WebhookResult(
                             url: urlString,
                             statusCode: httpResponse.statusCode,
                             success: true,
-                            errorMessage: nil
+                            errorMessage: nil,
+                            answer: sent.data,
+                            answerSignature: httpResponse.value(forHTTPHeaderField: "X-Signature")
                         )
                     } else {
                         // A 3xx here is one the delegate did not follow. It is not retried and

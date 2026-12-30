@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Fixed
+
+- A sync sent while Home Assistant was starting could be lost without a word. Its web server is
+  up before the Life Dashboard integration is, and it answers an empty 200 for a webhook it does
+  not know yet, which the app took as delivered. Once the integration has answered at an address
+  with its signed answer, an empty answer there now counts as a failed delivery: the payload
+  stays in the queue and is sent again, and the Logs tab says that the integration did not
+  answer. The same goes for an integration that is off or removed. Other receivers keep working
+  as before, also with an empty 200. An address through Home Assistant Cloud is learned when you
+  pair it or use **Send test**. See
+  [webhook.md](docs/webhook.md#an-empty-answer-from-home-assistant).
+
 ## [1.16.1] - 2026-12-15
 
 ### Fixed

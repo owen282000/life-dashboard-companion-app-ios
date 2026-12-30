@@ -284,7 +284,7 @@ A receiver written for Android works unchanged, as long as it treats these as op
 
 `"answer": "body"` in `writeback` is new and is the Android app's field: it asks the Life Dashboard integration, from 1.3.0, to put the signature of its answer inside the body. Any other receiver can ignore it, and a receiver that never answered with more than a status has nothing to change.
 
-The answer is only read by the check after pairing, which shows the pairing as confirmed when both of these hold:
+The app reads the answer for two things. One is to learn that the Life Dashboard integration is what answers at an address, from any delivery; see [An empty answer from Home Assistant](#an-empty-answer-from-home-assistant). The other is the check after pairing, which shows the pairing as confirmed when both of these hold:
 
 1. **The answer is signed.** Either the body is the signed form, `{"life_dashboard_signed": 1, "answer": "<the answer as text>", "signature": "sha256=<hex>"}`, and `signature` is the HMAC-SHA256 of the UTF-8 bytes of `answer`; or it is a plain JSON answer with that HMAC over the whole body in an `X-Signature` header, as the integration before 1.3.0 and the Life Dashboard Stack send it. The key is not the secret itself but HMAC-SHA256(secret, `life-dashboard-response-v1`), so a captured request can never be played back as an answer. For the signed form the signature inside decides, whatever the header says, and `life_dashboard_signed` must be 1.
 2. **It answers this request.** The answer holds a `life_dashboard` object, and its `writeback.in_reply_to` is the `X-Signature` the app put on the ping.
@@ -297,7 +297,7 @@ The app holds the Android app's full check of an answer as well (a body of at mo
 
 Every configured webhook URL receives each payload as a JSON POST. A sync counts as delivered when at least one URL accepted it. The Logs tab shows the result per URL.
 
-A failed post is tried up to 3 times in total, with 1 and 2 seconds in between, but only for network errors, timeouts, HTTP 408, 429 and 5xx. Other errors, such as 401 or 404, fail at once. An attempt gives up once the connection stands still for 10 seconds, as in the Android app, so a server that hangs holds a payload up for about 33 seconds; a large payload on a slow connection is not cut off as long as it keeps moving.
+A failed post is tried up to 3 times in total, with 1 and 2 seconds in between, but only for network errors, timeouts, HTTP 408, 429 and 5xx. Other errors, such as 401 or 404, fail at once. An empty 200 from Home Assistant can count as such a failure too, see [below](#an-empty-answer-from-home-assistant). An attempt gives up once the connection stands still for 10 seconds, as in the Android app, so a server that hangs holds a payload up for about 33 seconds; a large payload on a slow connection is not cut off as long as it keeps moving.
 
 Redirects are followed only on the same host: the same port, or `http` on port 80 moving up to `https` on 443, at most 5 in a row. The app sends the same POST there, with the same body, signature and headers, also after a 301, 302 or 303, which iOS on its own would turn into a GET without a body. A redirect to another host, or from `https` down to `http`, is not followed: it would send the body, the signature and your custom headers to an address you did not enter. Behind a login proxy such as Authelia, Authentik or Cloudflare Access, that redirect goes to the login page, which answers 200 to a request that never reached the webhook. Such a 3xx counts as a failed delivery, so the payload stays queued, and the log names the host it pointed at: enter the final address as the webhook URL instead, or let the proxy pass the webhook path without a login.
 
@@ -330,3 +330,12 @@ function verifySignature(req, secret) {
 ```
 
 The Android page has [example receivers](https://github.com/owen282000/life-dashboard-companion-app/blob/main/docs/webhook.md#example-backend-integrations).
+
+### An empty answer from Home Assistant
+
+Home Assistant answers an empty `200` to a webhook that is not registered, for example in the first seconds of a start, when its web server is up and the integration is not. The integration itself answers every payload it takes with a signed JSON body. So once an address has given such an answer, the app no longer takes an empty 2xx from it as a delivery: it is tried again like a 503, the payload stays in the queue in its order, and the log says that Home Assistant answered and the integration did not.
+
+- **What counts as that answer.** Signed with the secret of that address, in the `X-Signature` header or inside the body, naming the request in `writeback.in_reply_to`, and with a number in `life_dashboard.writeback`. The Life Dashboard Stack sends no such number, so it is never held to this, and neither is any other receiver: an empty 200 or 204 from n8n, Node-RED or a script of your own stays a delivery.
+- **Home Assistant Cloud** drops the header, and only the test ping asks for the signature inside the body. An address through Home Assistant Cloud is therefore learned from the check after pairing, or from **Send test** or **Test ping**, not from a sync.
+- **An integration that is off or removed** gives the same empty 200 for as long as it is, so the deliveries fail and wait in the queue under the rules above.
+- **Something else at the same address.** Remove the destination and add it again. Changing its secret or headers also makes the app forget what answered there, until the integration answers again.

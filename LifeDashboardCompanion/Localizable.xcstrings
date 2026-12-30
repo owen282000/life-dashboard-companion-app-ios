@@ -27303,6 +27303,70 @@
         }
       }
     },
+    "Home Assistant answered, but the Life Dashboard integration did not. Home Assistant may still be starting, or the integration is off or removed. If something else uses this address now, remove the destination and add it again." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "استجاب Home Assistant، لكن تكامل Life Dashboard لم يستجب. ربما لا يزال Home Assistant قيد بدء التشغيل، أو أن التكامل معطّل أو تمت إزالته. إذا كان شيء آخر يستخدم هذا العنوان الآن، فأزِل الوجهة ثم أضِفها من جديد."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home Assistant hat geantwortet, die Life-Dashboard-Integration aber nicht. Vielleicht startet Home Assistant noch, oder die Integration ist ausgeschaltet oder entfernt. Wenn jetzt etwas anderes diese Adresse verwendet, entferne das Ziel und füge es erneut hinzu."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home Assistant respondió, pero la integración Life Dashboard no. Puede que Home Assistant aún se esté iniciando, o que la integración esté desactivada o eliminada. Si ahora otra cosa usa esta dirección, quita el destino y agrégalo de nuevo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home Assistant a répondu, mais pas l’intégration Life Dashboard. Home Assistant est peut-être encore en cours de démarrage, ou l’intégration est désactivée ou supprimée. Si autre chose utilise maintenant cette adresse, supprimez la destination et ajoutez-la de nouveau."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home Assistant ने जवाब दिया, लेकिन Life Dashboard इंटीग्रेशन ने नहीं। हो सकता है कि Home Assistant अभी शुरू हो रहा हो, या इंटीग्रेशन बंद हो या हटा दिया गया हो। अगर अब कुछ और इस पते का इस्तेमाल करता है, तो गंतव्य हटाएँ और उसे फिर से जोड़ें।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home Assistant ha risposto, ma l'integrazione Life Dashboard no. Forse Home Assistant è ancora in fase di avvio, oppure l'integrazione è disattivata o rimossa. Se ora questo indirizzo è usato da qualcos'altro, rimuovi la destinazione e aggiungila di nuovo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home Assistantは応答しましたが、Life Dashboard統合からの応答がありませんでした。Home Assistantがまだ起動中か、統合が無効になっているか削除されている可能性があります。現在このアドレスを別のものが使っている場合は、送信先を削除してからもう一度追加してください。"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home Assistant antwoordde, maar de Life Dashboard-integratie niet. Misschien is Home Assistant nog aan het opstarten, of de integratie staat uit of is verwijderd. Gebruikt iets anders dit adres nu, verwijder de bestemming dan en voeg die opnieuw toe."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Home Assistant respondeu, mas a integração Life Dashboard não. Talvez o Home Assistant ainda esteja iniciando, ou a integração esteja desativada ou removida. Se outra coisa usa este endereço agora, remova o destino e adicione-o de novo."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home Assistant 有响应，但 Life Dashboard 集成没有响应。Home Assistant 可能仍在启动，或者该集成已停用或已移除。如果现在有其他服务在使用此地址，请移除该目标地址，然后重新添加。"
+          }
+        }
+      }
+    },
     "Home Assistant takes in about the last year for now. A webhook or the Life Dashboard stack gets everything." : {
       "localizations" : {
         "ar" : {

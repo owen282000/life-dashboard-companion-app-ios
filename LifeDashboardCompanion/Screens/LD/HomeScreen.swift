@@ -214,7 +214,8 @@ struct HomeScreen: View {
         if delivery.succeeded {
             return (Text(verbatim: time), LDTheme.accentTextSoft)
         }
-        if let code = delivery.statusCode {
+        // An empty 200 from Home Assistant can be a failure; "HTTP 200" would not read as one.
+        if let code = delivery.statusCode, !(200...299).contains(code) {
             return (Text("HTTP \(code), \(time)"), LDTheme.warning)
         }
         return (Text("Failed, \(time)"), LDTheme.warning)

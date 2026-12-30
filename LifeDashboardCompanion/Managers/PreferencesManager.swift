@@ -32,6 +32,8 @@ final class PreferencesManager: ObservableObject, @unchecked Sendable {
         static let healthWebhookHeaders = "health_webhook_headers"
         static let healthSigningSecret = "health_signing_secret"
         static let healthDestinations = "health_destinations"
+        // iOS only, sync state rather than a setting
+        static let healthIntegrationIds = "health_integration_destination_ids"
         static let includeDailyTotals = "include_daily_totals"
         static let healthSeriesResolutions = "health_series_resolutions"
         static let webhookLogs = "webhook_logs"
@@ -114,9 +116,48 @@ final class PreferencesManager: ObservableObject, @unchecked Sendable {
     /// the first save, pairing or import stores it, in the Keychain as one item.
     @Published var healthDestinations: [WebhookDestination] {
         didSet {
-            if healthDestinations != oldValue, let data = try? encoder.encode(healthDestinations) {
+            guard healthDestinations != oldValue else { return }
+            if let data = try? encoder.encode(healthDestinations) {
                 secrets.setData(data, forKey: Keys.healthDestinations)
             }
+            // After the list is stored: `rememberIntegration` checks what is stored.
+            forgetIntegrations(changedFrom: oldValue)
+        }
+    }
+
+    // MARK: - Destinations known as the Life Dashboard integration
+
+    private let integrationLock = NSLock()
+
+    private var integrationIds: Set<String> {
+        get { Set(defaults.stringArray(forKey: Keys.healthIntegrationIds) ?? []) }
+        set { defaults.set(newValue.sorted(), forKey: Keys.healthIntegrationIds) }
+    }
+
+    /// Whether the Life Dashboard integration has answered here before (see
+    /// `WebhookAnswer.isFromIntegration`), with the destination as it is now.
+    func knowsIntegration(_ destination: WebhookDestination) -> Bool {
+        integrationLock.withLock { integrationIds.contains(destination.id) }
+    }
+
+    /// Not when the destination was edited or removed while the request was on its way: the
+    /// answer then says nothing about the one that is stored.
+    func rememberIntegration(_ destination: WebhookDestination) {
+        integrationLock.withLock {
+            guard storedHealthDestinations.contains(destination) else { return }
+            integrationIds.insert(destination.id)
+        }
+    }
+
+    /// Any change to a destination, or removing it, forgets what answered there. That is the
+    /// way out for an address that something else than Home Assistant answers now; the next
+    /// answer of the integration brings it back.
+    private func forgetIntegrations(changedFrom old: [WebhookDestination]) {
+        let unchanged = healthDestinations.filter(old.contains).map(\.id)
+        integrationLock.withLock {
+            let known = integrationIds
+            let kept = known.intersection(unchanged)
+            if kept != known { integrationIds = kept }
         }
     }
 

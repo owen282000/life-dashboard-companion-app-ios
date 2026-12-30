@@ -18,7 +18,7 @@ Moving from one iPhone to another usually needs nothing from this app: the setti
 | The data-type switches, your own choice under **Custom**, and whether payloads carry daily totals | The last MQTT status line |
 | The data resolution per type | The samples of data resolution windows still filling |
 | MQTT broker, port, TLS, switch, base topic and phone name | The client certificate (mTLS) |
-| MQTT username and password (with secrets) | |
+| MQTT username and password (with secrets) | At which webhook URLs the Life Dashboard integration has answered |
 | Failure notifications and their threshold | |
 
 Sync progress is left out on purpose, as on Android: the anchors describe how far this install has read from HealthKit, and restoring them on another phone would make it skip everything written before them. HealthKit permissions are granted by iOS, so the app asks for them again after an import.

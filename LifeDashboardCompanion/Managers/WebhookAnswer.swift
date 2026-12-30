@@ -79,9 +79,10 @@ enum WebhookAnswer {
 
     /// The whole decision on the body of a 200, as the Android app makes it before it writes a
     /// measurement. Stops at the first fault: size, signature, protocol, `in_reply_to`,
-    /// `issued_at`, count. The iPhone app writes nothing into Apple Health, so only the
-    /// pairing check reads an answer and it goes by `open` and `namesRequest`; this is here so
-    /// the shared examples hold both apps to one reading of the protocol.
+    /// `issued_at`, count. The iPhone app writes nothing into Apple Health, so it reads an
+    /// answer only for the pairing check and `isFromIntegration`, which go by `open` and
+    /// `namesRequest`; this is here so the shared examples hold both apps to one reading of the
+    /// protocol.
     static func check(
         body: Data,
         signatureHeader: String?,
@@ -111,6 +112,22 @@ enum WebhookAnswer {
         return .accepted(answer: text)
     }
 
+    /// Whether this answer proves that the Life Dashboard integration for Home Assistant took
+    /// the request: signed with the destination's secret, naming this very request, and
+    /// announcing a write-back protocol, which the Life Dashboard Stack does not. Its version
+    /// and the answer's age do not matter here.
+    ///
+    /// From then on an empty 2xx from that address means that the integration did not get the
+    /// payload: Home Assistant itself answers an empty 200 to a webhook that is not registered,
+    /// as while it starts, and the integration answers everything it takes.
+    static func isFromIntegration(body: Data, signatureHeader: String?, requestSignature: String, secret: String) -> Bool {
+        guard !secret.isEmpty,
+              case .signed(_, let answer) = open(body: body, signatureHeader: signatureHeader, secret: secret),
+              let announced = answer?["life_dashboard"] as? [String: Any], isNumber(announced["writeback"])
+        else { return false }
+        return namesRequest(answer, requestSignature)
+    }
+
     /// Whether `writeback.in_reply_to` is the X-Signature the app put on this very request, so
     /// an answer to an earlier request cannot be played back.
     static func namesRequest(_ answer: [String: Any]?, _ requestSignature: String) -> Bool {
@@ -124,10 +141,14 @@ enum WebhookAnswer {
         (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
     }
 
-    /// The number 1. JSON's `true` reads as an NSNumber too, and is not a version.
+    /// JSON's `true` reads as an NSNumber too, and is not a version.
+    private static func isNumber(_ value: Any?) -> Bool {
+        guard let number = value as? NSNumber else { return false }
+        return CFGetTypeID(number) != CFBooleanGetTypeID()
+    }
+
     private static func isOne(_ value: Any?) -> Bool {
-        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return false }
-        return number.doubleValue == 1
+        isNumber(value) && (value as? NSNumber)?.doubleValue == 1
     }
 
     private static func matches(_ signature: Any, body: Data, secret: String) -> Bool {

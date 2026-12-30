@@ -148,6 +148,10 @@ A sync or backfill that starts while the iPhone is locked cannot read Apple Heal
 - A plain `http://` address must be an IP address, a `.local` name or a name without a dot; see [Pairing by QR code](#pairing-by-qr-code)
 - **Send test** says whether it arrived, and the Logs tab shows the error the server or iOS gave
 
+### "Home Assistant answered, but the Life Dashboard integration did not"
+
+Home Assistant accepted the connection, but the integration was not there to take the payload. While Home Assistant starts this passes by itself: the payload waits on the iPhone and goes out at the next sync, or at once with **Retry Now**. When it stays, check under **Settings > Devices & services** in Home Assistant that the entry for this iPhone still exists and is not disabled. If something else than Home Assistant answers at this address now, tap the destination on the Health tab, choose **Remove destination** and add it again.
+
 ### "Client certificate is unavailable"
 
 The app has a client certificate on record, but this iPhone's Keychain does not hold it. That happens on an iPhone set up from a backup of another one, or with Quick Start: the settings come along, the certificate never leaves the iPhone it was imported on. No webhook is sent until you import the `.p12` file again under **More > Advanced**, or **Remove** the certificate when the server no longer requires one.
