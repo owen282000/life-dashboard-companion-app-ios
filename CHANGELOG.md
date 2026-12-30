@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [1.16.2] - 2026-12-30
+
 ### Fixed
 
 - A sync sent while Home Assistant was starting could be lost without a word. Its web server is
@@ -579,7 +581,8 @@ All notable changes to this project are documented in this file. The format is b
 - Offline queue with retries and exponential backoff
 - Webhook logs with CSV/JSON export and payload preview
 
-[Unreleased]: https://github.com/owen282000/life-dashboard-companion-app-ios/compare/1.16.1...HEAD
+[Unreleased]: https://github.com/owen282000/life-dashboard-companion-app-ios/compare/1.16.2...HEAD
+[1.16.2]: https://github.com/owen282000/life-dashboard-companion-app-ios/compare/1.16.1...1.16.2
 [1.16.1]: https://github.com/owen282000/life-dashboard-companion-app-ios/compare/1.16.0...1.16.1
 [1.16.0]: https://github.com/owen282000/life-dashboard-companion-app-ios/compare/1.15.0...1.16.0
 [1.15.0]: https://github.com/owen282000/life-dashboard-companion-app-ios/compare/1.14.0...1.15.0
