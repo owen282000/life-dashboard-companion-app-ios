@@ -462,6 +462,9 @@ enum HealthRecordMapping {
     /// session gives it, so one key means one thing whichever phone sent it. HKWorkout.duration
     /// leaves the pauses out, which made a run with a coffee stop shorter on iOS.
     ///
+    /// `active` is that HKWorkout.duration and goes out next to it as `active_duration_seconds`.
+    /// It is left out when it cannot be a workout time: 0, or longer than the workout.
+    ///
     /// `kcal` and `meters` are what the workout itself recorded, and each is left out when the
     /// workout has none: a strength session has no distance, and a workout typed in by hand may
     /// have neither. A receiver that does not know them can ignore them.
@@ -470,15 +473,20 @@ enum HealthRecordMapping {
     /// are on, and `kcal` only goes out with Active Calories on, `meters` only with Distance on.
     /// Someone who switched a type off does not get its figure through a workout.
     static func exerciseFields(
-        type: String, start: Date, end: Date, kcal: Double? = nil, meters: Double? = nil,
-        sending: Set<HealthDataType> = []
+        type: String, start: Date, end: Date, active: TimeInterval? = nil,
+        kcal: Double? = nil, meters: Double? = nil, sending: Set<HealthDataType> = []
     ) -> [String: Any] {
+        let duration = end.timeIntervalSince(start)
         var fields: [String: Any] = [
             "type": type,
             "start_time": start.iso8601String,
             "end_time": end.iso8601String,
-            "duration_seconds": Int(end.timeIntervalSince(start))
+            "duration_seconds": Int(duration)
         ]
+        // Half a second of room: the two are measured apart and can differ by a rounding.
+        if let active, active >= 1, active <= duration + 0.5 {
+            fields["active_duration_seconds"] = Int(min(active, duration))
+        }
         if let kcal, sending.contains(.activeCalories) { fields["kcal"] = kcal }
         if let meters, sending.contains(.distance) { fields["meters"] = meters }
         return fields

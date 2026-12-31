@@ -1179,7 +1179,7 @@ final class HealthKitManager: ObservableObject, @unchecked Sendable {
         return workouts.map { workout in
             record(HealthRecordMapping.exerciseFields(
                 type: workout.workoutActivityType.name, start: workout.startDate, end: workout.endDate,
-                kcal: workout.activeKilocalories, meters: workout.distanceMeters, sending: sending
+                active: workout.duration, kcal: workout.activeKilocalories, meters: workout.distanceMeters, sending: sending
             ), from: workout)
         }
     }
