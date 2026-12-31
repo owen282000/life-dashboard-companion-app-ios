@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- A workout carries `active_duration_seconds`, the workout time Apple Health shows, without the
+  pauses. `duration_seconds` stays as it was, with the pauses in it. Asked for by @torben-j in
+  [#316](https://github.com/owen282000/life-dashboard-companion-app/issues/316). See
+  [webhook.md](docs/webhook.md)
+
 ## [1.16.2] - 2026-12-30
 
 ### Fixed

@@ -96,7 +96,7 @@ final class ProtocolSchemaTests: XCTestCase {
         let anySample = try XCTUnwrap(try samples(of: HKQuantityType(.stepCount)).first)
         records["exercise"] = [HealthRecordMapping.record(HealthRecordMapping.exerciseFields(
             type: HKWorkoutActivityType.running.name, start: start, end: start.addingTimeInterval(1800),
-            kcal: 250, meters: 5000, sending: Set(HealthDataType.allCases)
+            active: 1500, kcal: 250, meters: 5000, sending: Set(HealthDataType.allCases)
         ), from: anySample)]
 
         let systolic = quantity(.bloodPressureSystolic, HKQuantity(unit: .millimeterOfMercury(), doubleValue: 120))

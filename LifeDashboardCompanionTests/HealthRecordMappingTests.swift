@@ -689,6 +689,31 @@ final class HealthRecordMappingTests: XCTestCase {
         XCTAssertEqual(fields["end_time"] as? String, "2026-01-01T09:02:05Z")
     }
 
+    /// The workout of issue 316: 3:31 of workout time in 4:38.
+    func testAPausedWorkoutSendsItsActiveDurationNextToTheWholeOne() throws {
+        let fields = HealthRecordMapping.exerciseFields(
+            type: "walking", start: start, end: start.addingTimeInterval(278.6), active: 211.3
+        )
+        XCTAssertEqual(fields["duration_seconds"] as? Int, 278)
+        XCTAssertEqual(fields["active_duration_seconds"] as? Int, 211)
+        XCTAssertTrue(try json(["exercise": [fields]]).contains(#""active_duration_seconds":211"#))
+    }
+
+    func testAnActiveDurationIsNeverMoreThanTheWorkout() {
+        func active(_ value: TimeInterval?, of length: TimeInterval = 1_800) -> Int? {
+            HealthRecordMapping.exerciseFields(
+                type: "running", start: start, end: start.addingTimeInterval(length), active: value
+            )["active_duration_seconds"] as? Int
+        }
+        XCTAssertEqual(active(1_800), 1_800, "a workout without a pause")
+        XCTAssertEqual(active(1_800.2, of: 1_799.9), 1_799, "a rounding apart")
+        XCTAssertNil(active(3_600), "longer than the workout")
+        XCTAssertNil(active(0), "none recorded")
+        XCTAssertNil(active(0.4), "never 0")
+        XCTAssertNil(active(nil))
+        XCTAssertNil(active(.nan))
+    }
+
     private func exercise(
         kcal: Double?, meters: Double?, sending: Set<HealthDataType> = [.exercise, .activeCalories, .distance]
     ) -> [String: Any] {
